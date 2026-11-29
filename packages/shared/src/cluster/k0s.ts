@@ -402,7 +402,10 @@ export const k0sPlugin: BootstrapFlavorPlugin = {
             // forwards only the API port (Google Cloud), the API server reaches the kubelets
             // directly instead. Further controllers join on 9443 via the first controller's
             // internal IP (k0smotron falls back to it when the endpoint does not answer).
-            ...(infra.apiLoadBalancer?.apiPortOnly
+            // Behind a virtual IP (kube-vip on Proxmox VE) all agents reach the one Konnectivity
+            // server of the VIP holder; the other API servers have none, and aggregated APIs
+            // such as metrics.k8s.io flap (measured: ~55 status writes per second).
+            ...(infra.apiLoadBalancer?.apiPortOnly || infra.apiEndpointOnOneNode
               ? ['--disable-components=konnectivity-server']
               : []),
             ...cloudProviderArgs(spec, infra),

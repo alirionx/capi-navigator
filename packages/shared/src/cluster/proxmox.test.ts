@@ -62,6 +62,34 @@ describe('Proxmox VE transformation snapshots (FP31-F-06, FP31-F-07)', () => {
 });
 
 describe('Proxmox VE rules (FP31-F-06..10)', () => {
+  it('starts k0s controllers without Konnectivity behind the kube-vip address (ADR-0022)', () => {
+    // The VIP sits on one node: all agents would reach one Konnectivity server only.
+    expect(proxmoxPlugin.apiEndpointOnOneNode).toBe(true);
+    const objects = transform(ClusterSpecSchema.parse(k0s(pve())), ctx);
+    const cp = objects.find((o) => o.kind === 'K0sControlPlane') as unknown as {
+      spec: { k0sConfigSpec: { args: string[] } };
+    };
+    expect(cp.spec.k0sConfigSpec.args).toContain('--disable-components=konnectivity-server');
+    // Other distributions have no Konnectivity to switch off.
+    expect(render(pve())).not.toContain('konnectivity');
+  });
+
+  it('counts the node addresses of the cluster for rollouts', () => {
+    const infra = ClusterSpecSchema.parse(
+      pve({
+        infrastructure: {
+          ...(pve().infrastructure as object),
+          network: {
+            nodeCidr: '10.20.0.0/24',
+            gateway: '10.20.0.1',
+            addresses: ['10.20.0.71-10.20.0.73', '10.20.0.80', '10.20.0.96/30'],
+          },
+        } as ClusterSpecInput['infrastructure'],
+      }),
+    ).infrastructure;
+    expect(proxmoxPlugin.nodeAddressCount!(infra as never)).toBe(3 + 1 + 4);
+  });
+
   const objects = (input: ClusterSpecInput) => transform(ClusterSpecSchema.parse(input), ctx);
   const find = (input: ClusterSpecInput, kind: string) =>
     objects(input).filter((o) => o.kind === kind) as unknown as {

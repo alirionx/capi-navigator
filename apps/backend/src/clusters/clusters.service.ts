@@ -78,7 +78,7 @@ import { StoreService } from '../store/store.service.js';
 import { calicoManifest, shippedManifest } from './cni-manifest.js';
 import { OperatorService } from '../operator/operator.service.js';
 import { ImageNameCache } from './image-names.js';
-import { analyzeRollouts, type PlannedObject } from './rollouts.js';
+import { addressWarning, analyzeRollouts, type PlannedObject } from './rollouts.js';
 import {
   clusterKubeconfig,
   hostFacts,
@@ -818,6 +818,12 @@ export class ClustersService {
           : 'This change replaces machines (see the rollout plan); workloads move to the new nodes.',
       );
     }
+    const noAddress = addressWarning(
+      INFRA_PLUGINS[next.infrastructure.provider]?.nodeAddressCount?.(next.infrastructure as never),
+      machines.length,
+      replaces,
+    );
+    if (noAddress) warnings.push(noAddress);
     if (outdated.length) {
       warnings.push(
         `Not part of this change: ${outdated.join(', ')} ${outdated.length > 1 ? 'differ' : 'differs'} from what this app version generates (e.g. after an app update) and ${outdated.length > 1 ? 'are' : 'is'} left as is, since applying ${outdated.length > 1 ? 'them' : 'it'} may replace machines.`,

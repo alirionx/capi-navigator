@@ -153,6 +153,19 @@ export interface InfraTransformPlugin<T extends Infrastructure = Infrastructure>
     anonymousHealthCheck: boolean;
   };
   /**
+   * ADR-0022 (update 2026-11-29): the API endpoint is a virtual IP that one control plane node
+   * holds at a time (kube-vip ARP), not a load balancer. Every connection to the endpoint, on any
+   * port, reaches that one node, so distributions must not rely on it to spread connections over
+   * the control plane nodes (k0s Konnectivity agents).
+   */
+  apiEndpointOnOneNode?: boolean;
+  /**
+   * Node addresses the cluster may use, if the infrastructure assigns them from a fixed list
+   * (Proxmox VE). A rollout creates the new machine before it removes the old one and needs a
+   * free address; the change preview warns when there is none.
+   */
+  nodeAddressCount?(infra: T): number;
+  /**
    * FP-24, ADR-0034: the infrastructure can run workers of hosted control planes. `infraCluster`
    * then leaves out the API load balancer and waits for the endpoint k0smotron writes; `endpoint`
    * gives k0smotron a fixed address where the host's load balancer cannot announce one by itself

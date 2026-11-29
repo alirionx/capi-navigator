@@ -156,3 +156,18 @@ export function analyzeRollouts(args: {
     running,
   };
 }
+
+/**
+ * A rollout creates each new machine before it removes the old one (maxSurge 1). Where the
+ * infrastructure assigns node addresses from a fixed list (Proxmox VE), it then needs one free
+ * address; without it the new machine waits and the rollout stops (seen with three all-in-one
+ * nodes and three addresses).
+ */
+export function addressWarning(
+  capacity: number | undefined,
+  machines: number,
+  replaces: boolean,
+): string | undefined {
+  if (!replaces || capacity === undefined || machines < capacity) return undefined;
+  return `The rollout creates each new machine before it removes the old one and needs a free node address, but all ${capacity} node addresses of the cluster are in use (${machines} machines). Add addresses first (cluster settings, node addresses), otherwise the rollout waits.`;
+}

@@ -123,6 +123,35 @@ RKE2 and k0s deploy it from their manifest directories, kubeadm as a static pod.
 - **No load distribution**: all API traffic goes to the leader. For small clusters this is fine; a
   load balancer with health checks in front of the control plane nodes (e.g. HAProxy with
   keepalived) can be added outside the app.
+- **k0s without Konnectivity**: k0s normally lets the API server reach pods and kubelets through
+  Konnectivity, whose agents connect to the API endpoint on port 8132. Behind the VIP they would
+  all reach the one Konnectivity server of the leader, and with three or five control plane nodes
+  the other API servers would have none: aggregated APIs such as `metrics.k8s.io` flap,
+  `kubectl top`, `logs` and `exec` fail now and then, and the flapping status keeps API server and
+  etcd busy (measured: about 70 status writes per second). The app therefore starts k0s controllers
+  on Proxmox VE with `--disable-components=konnectivity-server`; the API server reaches pods and
+  kubelets directly, as all nodes share the network (ADR-0022).
+
+### Existing k0s clusters (created with app 0.23.0 or older)
+
+They keep Konnectivity until their control plane is applied again. **Reapply from spec** on the
+cluster's configuration page shows the change: the `K0sControlPlane` gets the new argument, and
+the rollout plan replaces the control plane machines one at a time (k0smotron treats changed
+arguments as a new configuration).
+
+- **One free node address is needed**: each new machine starts before the old one is removed. The
+  preview warns when all addresses are in use; add addresses in the cluster settings first.
+- **All-in-one clusters**: the workloads move with every replaced node, three times with three
+  nodes. Plan a quiet moment; volumes follow their pods.
+- **During the rollout** old and new controllers run side by side; `kubectl logs` and `exec` can
+  fail briefly when a request reaches an old API server.
+- **Afterwards remove the agents by hand.** k0s does not delete the Konnectivity agent it once
+  applied; the agents keep retrying port 8132:
+
+  ```sh
+  kubectl -n kube-system delete daemonset,serviceaccount -l k0s.k0sproject.io/stack=konnectivity
+  kubectl delete clusterrolebinding -l k0s.k0sproject.io/stack=konnectivity
+  ```
 
 ## Services of type LoadBalancer and volumes
 

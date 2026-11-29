@@ -50,6 +50,13 @@ function sizeOf(group: MachineGroup, sizes: { name: string; vcpus: number; memor
 
 export const proxmoxPlugin: InfraTransformPlugin<ProxmoxInfra> = {
   provider: 'proxmox',
+  // FP31-F-07: kube-vip holds the API address on one control plane node (ARP), no load balancer.
+  apiEndpointOnOneNode: true,
+  nodeAddressCount: (infra) =>
+    infra.network.addresses.reduce((n, a) => {
+      const r = parseIpv4Range(a);
+      return n + (r ? r.end - r.start + 1 : 0);
+    }, 0),
   infraClusterKind: 'ProxmoxCluster',
   machineTemplateKind: 'ProxmoxMachineTemplate',
   apiVersion: PROXMOX_API_VERSION,

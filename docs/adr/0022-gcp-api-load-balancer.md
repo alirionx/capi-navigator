@@ -54,3 +54,33 @@ distributions adapt; no distribution knows about Google Cloud:
   health and version. OpenStack and AWS keep their behaviour; their snapshots are unchanged.
 - To verify live (FP-25 acceptance): the health check turns healthy for RKE2 and k0s, and a
   k0s control plane with three nodes joins through the fallback.
+
+## Update 2026-11-29: k0s behind a virtual IP (Proxmox VE)
+
+On Proxmox VE the API endpoint is a kube-vip address in ARP mode (FP31-F-07): it sits on one
+control plane node at a time and forwards nothing. k0s Konnectivity agents connect to the
+endpoint on 8132, so they all reach the Konnectivity server of the VIP holder; with three control
+plane nodes the other two API servers have no agent. Reported from a homelab with two k0s clusters
+of three all-in-one nodes (app 0.23.0) and reproduced on Proxmox VE: `v1beta1.metrics.k8s.io`
+flipped between available and unavailable eight times in 20 seconds, the answering API server
+received about 70 `PUT apiservices/status` per second, `kubectl top nodes` succeeded four times in
+ten, and the agents logged "duplicate server connection attempt" every second.
+
+Decision:
+
+- The infrastructure plugin says when the endpoint is held by one node (`apiEndpointOnOneNode`,
+  set by Proxmox VE). k0s then starts its controllers with
+  `--disable-components=konnectivity-server`, as with `apiPortOnly`. k0s v1.36 then neither runs
+  the server nor writes the agent manifests, and gives the API server no egress selector
+  (cmd/controller/controller.go, pkg/component/controller/apiserver.go): it reaches pods and
+  kubelets directly, which works because all nodes of a Proxmox cluster share the bridge network.
+- OpenStack and AWS forward 8132 through a real load balancer to all control plane nodes; Google
+  Cloud has no Konnectivity already. Hosted control planes on Proxmox VE run behind a Service of
+  the host, which spreads connections over the pods. None of them change.
+- Existing clusters get the argument with **Reapply from spec** (ADR-0025 keeps it out of other
+  changes). k0smotron v2.3.1 counts changed arguments as a new configuration and, with
+  `updateStrategy: Recreate`, replaces the control plane machines one at a time (ADR-0013). The
+  change preview warns when no node address is free for the new machine (`nodeAddressCount`).
+- k0s does not prune the Konnectivity agent once applied (its applier removes a stack only when
+  the directory disappears on the leader; the new controllers never had it). The guide in
+  docs/proxmox.md deletes the DaemonSet, ServiceAccount and ClusterRoleBinding by their stack label.

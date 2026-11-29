@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeRollouts } from './rollouts.js';
+import { addressWarning, analyzeRollouts } from './rollouts.js';
 
 const md = (status: Record<string, number>, replicas = 2) => ({
   kind: 'MachineDeployment',
@@ -57,5 +57,15 @@ describe('running rollouts (FP7-F-17)', () => {
         [machine('a', 'only'), machine('b', 'only')],
       ),
     ).toEqual([]);
+  });
+});
+
+describe('free node address for a rollout (Proxmox VE)', () => {
+  it('warns when every address is used and machines are replaced', () => {
+    expect(addressWarning(3, 3, true)).toMatch(/all 3 node addresses of the cluster are in use/);
+    expect(addressWarning(4, 3, true)).toBeUndefined();
+    // Nothing is replaced, or the infrastructure has no fixed list.
+    expect(addressWarning(3, 3, false)).toBeUndefined();
+    expect(addressWarning(undefined, 3, true)).toBeUndefined();
   });
 });
