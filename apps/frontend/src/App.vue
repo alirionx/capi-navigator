@@ -37,7 +37,7 @@ const navGroups = computed(() =>
         (r) =>
           r.meta?.titleKey &&
           r.meta.navGroup === group &&
-          (!r.meta.permission || auth.can(r.meta.permission)),
+          (!r.meta.permission || auth.canAny(r.meta.permission)),
       )
       .map((r) => ({
         to: r.path,

@@ -653,10 +653,19 @@ export const en = {
     summaryVersions: '{n} versions',
     base: 'Base spec',
     baseHint:
-      'Take the spec of a cluster created by the app: connection, namespace, credential, provider, distribution, add-ons and labels become fixed (spec.cluster).',
+      'Take the spec of a cluster created by the app, or build it in the wizard: connection, namespace, credential, provider, distribution, add-ons and labels become fixed (spec.cluster).',
     connection: 'Management cluster connection',
     sourceCluster: 'Cluster to take the spec from',
     noSource: 'No cluster created by the app in this connection',
+    // FP40-F-02: the base spec in the cluster wizard.
+    buildInWizard: 'Build base spec in wizard',
+    editInWizard: 'Edit base spec in wizard',
+    wizardGaps:
+      'The wizard cannot show these settings of the base spec and would lose them: {paths}. Take the spec from a cluster instead.',
+    poolsGone:
+      'The base spec has no worker pool {pools} anymore; its parameters were removed. Check them before saving.',
+    versionsGone:
+      'The distribution changed; the offered Kubernetes versions were removed. Choose new ones before saving.',
     baseSummary:
       'Namespace {namespace}, {provider}, {flavor} {version}, credential {credential}. The name {example} is only the example for the check.',
     pool: 'Worker pool {pool}',
@@ -1258,6 +1267,21 @@ export const en = {
     createText:
       'Cluster {name} will be created on {provider}. Cloud resources are created and cost money from now on.',
     create: 'Create cluster',
+    // FP40-F-01, FP40-F-02: the wizard for a blueprint's base spec.
+    saveAsBlueprint: 'Save as blueprint…',
+    saveAsBlueprintHint:
+      'Opens the blueprint editor with this spec as base spec. Nothing is created and no cloud resources cost money; parameters, limits and the check follow there.',
+    newBlueprint: 'new blueprint',
+    blueprintTitle: 'Base spec of blueprint {name}',
+    blueprintSubtitle:
+      'The cluster every order of the blueprint starts from. The name is only the example name of the check.',
+    blueprintMode:
+      'You are editing the base spec of a blueprint. Nothing is created; the spec goes back to the blueprint editor.',
+    backToBlueprint: 'Back without changes',
+    blueprintLost:
+      'The blueprint editor was closed when the page was reloaded. This wizard creates a new cluster; open the base spec from the blueprint editor again to edit a blueprint.',
+    blueprintReturnText:
+      'The spec goes back to the editor of blueprint {name} as base spec. Check and save the blueprint there; existing clusters of the blueprint stay as they are.',
   },
   credentials: {
     title: 'Credentials',

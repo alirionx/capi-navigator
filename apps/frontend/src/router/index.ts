@@ -25,9 +25,11 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** Reachable without a session. */
     public?: boolean;
-    /** Minimum role; hides the route for others (FP1-F-07, cosmetic only). */
-    /** Permission needed somewhere to open the page (FP19-F-10). */
-    permission?: Permission;
+    /**
+     * Permission needed somewhere to open the page (FP19-F-10); one of several, if a list. Hides
+     * the route for others (cosmetic only).
+     */
+    permission?: Permission | Permission[];
     /** Navigation entry. */
     titleKey?: string;
     icon?: string;
@@ -66,7 +68,8 @@ export const routes: RouteRecordRaw[] = [
     path: '/clusters/new',
     name: 'cluster-new',
     component: ClusterWizardView,
-    meta: { permission: 'clusters.create' },
+    // FP40-F-04: blueprint admins build a blueprint's base spec in the wizard.
+    meta: { permission: ['clusters.create', 'blueprints.manage'] },
   },
   {
     path: '/clusters/:namespace/:name',
@@ -211,7 +214,7 @@ export function createAppRouter(pinia: Pinia) {
     if (auth.me.mustChangePassword && to.name !== 'change-password') {
       return { name: 'change-password' };
     }
-    if (to.meta.permission && !auth.can(to.meta.permission)) {
+    if (to.meta.permission && !auth.canAny(to.meta.permission)) {
       return { name: auth.can('view') ? 'home' : 'my-namespaces' };
     }
     return true;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import {
   ADDON_PRESETS,
   ClusterSpecSchema,
@@ -19,6 +19,7 @@ import {
   type Infrastructure,
   type LookupOption,
   defaultWizardVersion,
+  draftFromSpec,
   newWizardDraft,
   specFromDraft,
   wizardAirGapped,
@@ -38,6 +39,7 @@ import InfraFields from '../components/wizard/InfraFields.vue';
 import { imageNameMatchesVersion } from '../components/wizard/capi-image.js';
 import BastionEditor from '../components/BastionEditor.vue';
 import { useAuthStore } from '../stores/auth.js';
+import { useBlueprintHandoffStore } from '../stores/blueprint-handoff.js';
 import { useClustersStore } from '../stores/clusters.js';
 import { useConnectionsStore } from '../stores/connections.js';
 import { useCredentialsStore } from '../stores/credentials.js';
@@ -60,9 +62,51 @@ const emptyCustomization = (): WizardCustomization => ({
 
 /** The form state; the spec is built from it in the shared module (FP40-F-03). */
 const draft = reactive<WizardDraft>(newWizardDraft());
+
+// ---- FP40-F-01, FP40-F-02: the wizard for a blueprint's base spec ----
+const route = useRoute();
+const handoff = useBlueprintHandoffStore();
+/** The blueprint editor opened the wizard for its base spec. */
+const blueprintEditor = route.query.for === 'blueprint' ? handoff.editor : null;
+/** Opened for a blueprint, but the editor is gone (page reloaded): a normal wizard. */
+const editorLost = route.query.for === 'blueprint' && !handoff.editor;
+const blueprintName = blueprintEditor
+  ? blueprintEditor.editing?.name || blueprintEditor.name || t('wizard.newBlueprint')
+  : '';
+const createAllowed = computed(() => auth.can('clusters.create'));
+const blueprintsAllowed = computed(() => auth.can('blueprints.manage'));
+/** While a spec fills the form, the watchers that reset dependent fields hold still. */
+let filling = false;
+/** The provider whose values came from a spec: no defaults or suggestions replace them. */
+let filledProvider: string | null = null;
+async function fill(spec: ClusterSpecInput): Promise<void> {
+  filling = true;
+  filledProvider = spec.infrastructure.provider;
+  Object.assign(draft, draftFromSpec(spec));
+  await nextTick();
+  filling = false;
+}
+if (blueprintEditor) {
+  if (blueprintEditor.connection) connections.setActive(blueprintEditor.connection);
+  if (blueprintEditor.base) void fill(blueprintEditor.base);
+}
+/** Hands the spec to the blueprint editor; nothing is created (FP40-F-01). */
+async function saveAsBlueprint(): Promise<void> {
+  if (!connections.activeName) return;
+  if (!blueprintEditor) handoff.editor = null;
+  handoff.toEditor(spec.value, connections.activeName);
+  await router.push({ name: 'blueprints', query: { resume: '1' } });
+}
+/** Back to the blueprint editor without changes. */
+async function backToBlueprint(): Promise<void> {
+  await router.push({ name: 'blueprints', query: { resume: '1' } });
+}
 /** FP19-F-10: users limited to namespaces may only create clusters there. */
+// A blueprint's base spec may name any namespace (blueprints.manage is not scopable).
 const allowedNamespaces = computed(() =>
-  connections.activeName ? auth.namespacesFor('clusters.create', connections.activeName) : 'all',
+  connections.activeName && !blueprintEditor && createAllowed.value
+    ? auth.namespacesFor('clusters.create', connections.activeName)
+    : 'all',
 );
 watch(
   allowedNamespaces,
@@ -165,7 +209,7 @@ watch(
       // FP24-F-06: propose the first free LoadBalancer address of the host on Proxmox VE.
       const free = view.freeAddresses ?? [];
       const current = String(infraValues.value.apiEndpoint ?? '');
-      if (fixedAddress.value && free.length && !free.includes(current)) {
+      if (!filledProvider && fixedAddress.value && free.length && !free.includes(current)) {
         infraValues.value.apiEndpoint = free[0]!;
       }
     } catch (err) {
@@ -202,7 +246,9 @@ const hostCapacity = computed(() => {
 
 watch(
   () => draft.flavor,
-  (f) => (draft.version = defaultWizardVersion(f)),
+  (f) => {
+    if (!filling) draft.version = defaultWizardVersion(f);
+  },
 );
 
 // ---- credentials and selection lists (FP4-F-05, FP4-F-10) ----
@@ -263,6 +309,8 @@ async function loadLists(): Promise<void> {
 
 /** Defaults from the credential and the lists (e.g. its region, Ubuntu 24.04), as the plugin says. */
 function applyDefaults(): void {
+  // FP40-F-03: values that came from a spec stay as they are.
+  if (filledProvider === draft.provider) return;
   const values = infraValues.value;
   for (const f of form.value.fields) {
     if (f.suggest && f.lookup && values[f.path] === f.default) {
@@ -292,17 +340,21 @@ watch(
   () => draft.credential,
   () => {
     for (const k of Object.keys(lists)) delete lists[k];
-    resetCredentialFields();
+    if (!filling) resetCredentialFields();
     void loadLists();
   },
 );
 watch(
   () => draft.provider,
-  () => (draft.credential = credentials.value[0]?.name ?? ''),
+  () => {
+    if (!filling) draft.credential = credentials.value[0]?.name ?? '';
+  },
 );
 // Preselect the first credential once the list has loaded.
 watch(credentials, (list) => {
   if (!list.some((c) => c.name === draft.credential)) draft.credential = list[0]?.name ?? '';
+  // A credential that came from a spec before the list arrived: load its lists now.
+  else if (!Object.keys(lists).length) void loadLists();
 });
 // A changed region (or similar) empties dependent fields and reloads the lists.
 watch(
@@ -472,8 +524,45 @@ const canPreview = computed(() => issues.value.length === 0);
 
 <template>
   <v-container>
-    <h1 class="page-title">{{ t('wizard.title') }}</h1>
-    <p class="text-body-medium text-medium-emphasis mt-1 mb-4">{{ t('wizard.subtitle') }}</p>
+    <h1 class="page-title">
+      {{
+        blueprintEditor ? t('wizard.blueprintTitle', { name: blueprintName }) : t('wizard.title')
+      }}
+    </h1>
+    <p class="text-body-medium text-medium-emphasis mt-1 mb-4">
+      {{ blueprintEditor ? t('wizard.blueprintSubtitle') : t('wizard.subtitle') }}
+    </p>
+    <!-- FP40-F-02: editing a blueprint's base spec creates nothing -->
+    <v-alert
+      v-if="blueprintEditor"
+      type="info"
+      variant="tonal"
+      density="compact"
+      class="mb-4"
+      data-testid="wizard-blueprint-mode"
+    >
+      <div class="d-flex align-center flex-wrap ga-2">
+        <span>{{ t('wizard.blueprintMode') }}</span>
+        <v-spacer />
+        <v-btn
+          variant="text"
+          size="small"
+          data-testid="wizard-back-to-blueprint"
+          @click="backToBlueprint"
+        >
+          {{ t('wizard.backToBlueprint') }}
+        </v-btn>
+      </div>
+    </v-alert>
+    <v-alert
+      v-else-if="editorLost"
+      type="warning"
+      variant="tonal"
+      density="compact"
+      class="mb-4"
+      data-testid="wizard-blueprint-lost"
+      >{{ t('wizard.blueprintLost') }}</v-alert
+    >
 
     <v-alert v-if="!connections.active" type="info" variant="tonal">{{
       t('providers.noConnection')
@@ -1203,21 +1292,57 @@ const canPreview = computed(() => issues.value.length === 0);
 
       <!-- 8 Create -->
       <template #[`item.8`]>
-        <v-alert type="info" variant="tonal" class="mb-3">{{
-          t('wizard.createText', { name: draft.name, provider: draft.provider })
-        }}</v-alert>
-        <ErrorAlert v-if="previewError" :error="previewError" class="mb-3" />
-        <v-btn
-          color="primary"
-          size="large"
-          :loading="busy"
-          :disabled="!preview || preview.blockers.length > 0"
-          prepend-icon="mdi-rocket-launch"
-          data-testid="create"
-          @click="createCluster"
-        >
-          {{ t('wizard.create') }}
-        </v-btn>
+        <!-- FP40-F-02: back to the blueprint editor with this spec as base spec -->
+        <template v-if="blueprintEditor">
+          <v-alert type="info" variant="tonal" class="mb-3">{{
+            t('wizard.blueprintReturnText', { name: blueprintName })
+          }}</v-alert>
+          <v-btn
+            color="primary"
+            size="large"
+            :disabled="!canPreview"
+            prepend-icon="mdi-shape-outline"
+            data-testid="save-as-blueprint"
+            @click="saveAsBlueprint"
+          >
+            {{ t('wizard.saveAsBlueprint') }}
+          </v-btn>
+        </template>
+        <template v-else>
+          <v-alert v-if="createAllowed" type="info" variant="tonal" class="mb-3">{{
+            t('wizard.createText', { name: draft.name, provider: draft.provider })
+          }}</v-alert>
+          <ErrorAlert v-if="previewError" :error="previewError" class="mb-3" />
+          <div class="d-flex align-center flex-wrap ga-3">
+            <v-btn
+              v-if="createAllowed"
+              color="primary"
+              size="large"
+              :loading="busy"
+              :disabled="!preview || preview.blockers.length > 0"
+              prepend-icon="mdi-rocket-launch"
+              data-testid="create"
+              @click="createCluster"
+            >
+              {{ t('wizard.create') }}
+            </v-btn>
+            <!-- FP40-F-01: opens the blueprint editor with this spec; creates nothing -->
+            <v-btn
+              v-if="blueprintsAllowed"
+              variant="outlined"
+              size="large"
+              :disabled="!canPreview"
+              prepend-icon="mdi-shape-outline"
+              data-testid="save-as-blueprint"
+              @click="saveAsBlueprint"
+            >
+              {{ t('wizard.saveAsBlueprint') }}
+            </v-btn>
+          </div>
+          <p v-if="blueprintsAllowed" class="text-body-small text-medium-emphasis mt-2">
+            {{ t('wizard.saveAsBlueprintHint') }}
+          </p>
+        </template>
       </template>
     </v-stepper>
 

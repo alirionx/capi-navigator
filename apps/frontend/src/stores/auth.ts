@@ -36,6 +36,11 @@ export const useAuthStore = defineStore('auth', () => {
     );
   }
 
+  /** One of several permissions, or a single one (route metadata). */
+  function canAny(permissions: Permission | Permission[], scope: PermissionScope = {}): boolean {
+    return [permissions].flat().some((p) => can(p, scope));
+  }
+
   /**
    * Namespaces of a connection where the user has a permission (FP19-F-10), e.g. for the
    * namespace field of the wizard: 'all' when an assignment is not limited to namespaces.
@@ -95,6 +100,7 @@ export const useAuthStore = defineStore('auth', () => {
     checked,
     signedIn,
     can,
+    canAny,
     namespacesFor,
     fetchMe,
     login,

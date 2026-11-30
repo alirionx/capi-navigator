@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
 import {
   ClusterListSchema,
+  ClusterSpecSchema,
   currentPatchVersion,
   distributionCatalog,
   INFRA_PLUGINS,
+  wizardGaps,
   type BlueprintParameters,
   type ClusterBlueprint,
   type ClusterBlueprintSpecInput,
@@ -16,6 +19,7 @@ import {
 import { ApiError, api } from '../api/client.js';
 import ErrorAlert from '../components/ErrorAlert.vue';
 import YamlViewer from '../components/YamlViewer.vue';
+import { useBlueprintHandoffStore } from '../stores/blueprint-handoff.js';
 import { useBlueprintsStore } from '../stores/blueprints.js';
 import { useClustersStore } from '../stores/clusters.js';
 import { useConnectionsStore } from '../stores/connections.js';
@@ -198,6 +202,7 @@ function openForm(b?: ClusterBlueprint): void {
   pools.value = [];
   addressPoolText.value = (b?.spec.addressPool ?? []).join(', ');
   replacedVersions.value = [];
+  baseChanges.value = [];
   if (b) setBase(b.spec.cluster, b.spec.parameters);
   formError.value = null;
   preview.value = null;
@@ -237,6 +242,15 @@ async function takeSpec(key: string | null): Promise<void> {
   }
 }
 
+const parameters = computed((): BlueprintParameters => ({
+  workerCounts: pools.value
+    .filter((p) => p.countOn)
+    .map((p) => ({ pool: p.name, min: Number(p.min), max: Number(p.max) })),
+  machineSizes: pools.value
+    .filter((p) => p.sizesOn)
+    .map((p) => ({ pool: p.name, choices: p.sizes })),
+  ...(versionsOn.value ? { kubernetesVersions: versions.value } : {}),
+}));
 const request = computed((): { name: string; spec: ClusterBlueprintSpecInput } | null => {
   if (!base.value || !connection.value) return null;
   return {
@@ -246,15 +260,7 @@ const request = computed((): { name: string; spec: ClusterBlueprintSpecInput } |
       description: description.value.trim(),
       connection: connection.value,
       cluster: base.value,
-      parameters: {
-        workerCounts: pools.value
-          .filter((p) => p.countOn)
-          .map((p) => ({ pool: p.name, min: Number(p.min), max: Number(p.max) })),
-        machineSizes: pools.value
-          .filter((p) => p.sizesOn)
-          .map((p) => ({ pool: p.name, choices: p.sizes })),
-        ...(versionsOn.value ? { kubernetesVersions: versions.value } : {}),
-      },
+      parameters: parameters.value,
       ...(poolPlugin.value && (poolPlugin.value.required || addressPool.value.length)
         ? { addressPool: addressPool.value }
         : {}),
@@ -302,6 +308,76 @@ async function save(): Promise<void> {
   } finally {
     busy.value = false;
   }
+}
+
+// ---- FP40-F-01, FP40-F-02: base spec from the cluster wizard ----
+const route = useRoute();
+const router = useRouter();
+const handoff = useBlueprintHandoffStore();
+/** FP40-F-03: settings of the base spec the wizard cannot show; they block the wizard. */
+const gaps = computed(() => (base.value ? wizardGaps(base.value) : []));
+/** What changed in the parameters when the wizard brought a new base spec. */
+const baseChanges = ref<string[]>([]);
+
+/** Opens the wizard for the base spec; the editor's state waits in the hand-off store. */
+async function editInWizard(): Promise<void> {
+  handoff.toWizard({
+    editing: editing.value,
+    name: name.value,
+    displayName: displayName.value,
+    description: description.value,
+    connection: connection.value ?? connections.activeName,
+    addressPoolText: addressPoolText.value,
+    base: base.value,
+    parameters: base.value ? parameters.value : null,
+  });
+  open.value = false;
+  await router.push({ name: 'cluster-new', query: { for: 'blueprint' } });
+}
+
+/** Back from the wizard: the editor as it was, with the wizard's spec as base spec. */
+function resume(): void {
+  const { editor, result } = handoff.take();
+  if (!editor && !result) return;
+  openForm(editor?.editing ?? undefined);
+  if (editor) {
+    name.value = editor.name;
+    displayName.value = editor.displayName;
+    description.value = editor.description;
+    connection.value = editor.connection;
+    addressPoolText.value = editor.addressPoolText;
+  }
+  if (!result) {
+    if (editor?.base) setBase(editor.base, editor.parameters ?? undefined);
+    return;
+  }
+  if (!editor?.editing) connection.value = result.connection;
+  const spec = ClusterSpecSchema.parse(result.spec);
+  let params = editor?.parameters ?? undefined;
+  const changes: string[] = [];
+  if (params) {
+    // Parameters of pools the base spec no longer has, and versions of another distribution.
+    const poolNames = new Set(spec.topology.workerPools.map((p) => p.name));
+    const gone = [...params.workerCounts, ...params.machineSizes]
+      .map((p) => p.pool)
+      .filter((p, i, all) => !poolNames.has(p) && all.indexOf(p) === i);
+    if (gone.length) changes.push(t('blueprints.poolsGone', { pools: gone.join(', ') }));
+    if (params.kubernetesVersions && editor?.base?.kubernetes.flavor !== spec.kubernetes.flavor) {
+      changes.push(t('blueprints.versionsGone'));
+      params = { ...params, kubernetesVersions: undefined };
+    }
+  }
+  setBase(spec, params);
+  baseChanges.value = changes;
+  // FP34-F-15: a new blueprint starts with the pool the provider recommends, if any.
+  const suggested = INFRA_PLUGINS[spec.infrastructure.provider].addressPool?.suggest?.(
+    spec.infrastructure as never,
+  );
+  if (suggested?.length && !addressPoolText.value) addressPoolText.value = suggested.join(', ');
+}
+if (route.query.resume === '1') {
+  resume();
+  void router.replace({ query: {} });
 }
 
 // ---- delete ----
@@ -483,8 +559,31 @@ async function confirmDelete(): Promise<void> {
               </v-col>
             </v-row>
           </template>
+          <!-- FP40-F-02: build or change the base spec in the cluster wizard -->
+          <v-btn
+            variant="tonal"
+            prepend-icon="mdi-auto-fix"
+            class="mt-1"
+            :disabled="gaps.length > 0"
+            data-testid="blueprint-edit-in-wizard"
+            @click="editInWizard"
+            >{{ base ? t('blueprints.editInWizard') : t('blueprints.buildInWizard') }}</v-btn
+          >
+          <p v-if="gaps.length" class="text-body-small text-medium-emphasis mt-1">
+            {{ t('blueprints.wizardGaps', { paths: gaps.join(', ') }) }}
+          </p>
 
           <template v-if="base">
+            <v-alert
+              v-for="c in baseChanges"
+              :key="c"
+              type="warning"
+              variant="tonal"
+              density="compact"
+              class="mt-3"
+              data-testid="blueprint-base-changes"
+              >{{ c }}</v-alert
+            >
             <v-alert type="info" variant="tonal" density="compact" class="my-3">{{
               t('blueprints.baseSummary', {
                 namespace: base.namespace,
