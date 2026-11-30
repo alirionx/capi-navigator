@@ -25,6 +25,11 @@ import { StoreService } from '../store/store.service.js';
 
 const issuesOf = (error: z.ZodError) =>
   error.issues.map((i) => `${i.path.join('.') || '(request)'}: ${i.message}`).join('; ');
+const fieldErrorsOf = (error: z.ZodError): Record<string, string[]> => {
+  const out: Record<string, string[]> = {};
+  for (const i of error.issues) (out[i.path.map(String).join('.') || '_'] ??= []).push(i.message);
+  return out;
+};
 
 /**
  * Cluster blueprints (FP-34, ADR-0035): reviewed cluster specs with a few parameters. Saving a
@@ -139,9 +144,12 @@ export class BlueprintsService {
               INFRA_PLUGINS[bp.cluster.infrastructure.provider].addressPool?.exhaustedHint;
             throw new ConflictException({ message: pool.message, hint });
           }
+          // FP40-F-08: by field, so the order form shows the messages where they belong.
           throw new BadRequestException({
             message: 'The request does not fit the blueprint',
+            hint: 'Correct the marked fields.',
             details: issuesOf(spec.error),
+            fieldErrors: fieldErrorsOf(spec.error),
           });
         }
         return this.clusterService.create(bp.connection, spec.data, false);

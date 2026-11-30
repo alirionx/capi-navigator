@@ -5,6 +5,8 @@ import {
   ClusterBlueprintSchema,
   ClusterListSchema,
   ClusterPreviewSchema,
+  ClusterSummarySchema,
+  type BlueprintClusterRequest,
   type BlueprintSaveRequest,
   type ClusterBlueprint,
   type ClusterBlueprintSpecInput,
@@ -57,5 +59,9 @@ export const useBlueprintsStore = defineStore('blueprints', () => {
 
   const clusters = (name: string) => api('GET', `${item(name)}/clusters`, ClusterListSchema);
 
-  return { blueprints, loading, load, preview, create, update, remove, clusters };
+  /** FP40-F-09: orders a cluster from a blueprint; applied without a preview (ADR-0035). */
+  const order = (name: string, req: BlueprintClusterRequest) =>
+    api('POST', `${item(name)}/clusters`, ClusterSummarySchema, req);
+
+  return { blueprints, loading, load, preview, create, update, remove, clusters, order };
 });

@@ -153,7 +153,8 @@ export const wizardSnapshotSwitch = (draft: WizardDraft): boolean =>
 export const wizardAirGapped = (draft: WizardDraft, ctx: WizardContext): boolean =>
   !!ctx.registry && !!FLAVOR_PLUGINS[draft.flavor]?.airGap && draft.airGapped;
 
-function kv(list: string[]): Record<string, string> | undefined {
+/** Labels from `key=value` lines, as the wizard and the order form take them; none: undefined. */
+export function labelsFromLines(list: string[]): Record<string, string> | undefined {
   const entries = list.map((l) => l.split('=')).filter(([k]) => k);
   return entries.length > 0
     ? Object.fromEntries(entries.map(([k, ...v]) => [k!.trim(), v.join('=').trim()]))
@@ -182,7 +183,7 @@ export function specFromDraft(draft: WizardDraft, ctx: WizardContext = {}): Clus
   return {
     name: draft.name.trim(),
     namespace: draft.namespace.trim(),
-    ...(kv(draft.labels) ? { labels: kv(draft.labels) } : {}),
+    ...(labelsFromLines(draft.labels) ? { labels: labelsFromLines(draft.labels) } : {}),
     kubernetes: {
       flavor: draft.flavor,
       version: draft.version,
@@ -211,7 +212,9 @@ export function specFromDraft(draft: WizardDraft, ctx: WizardContext = {}): Clus
               ...group(p),
               name: p.name.trim(),
               replicas: Number(p.replicas),
-              ...(kv(p.nodeLabels) ? { nodeLabels: kv(p.nodeLabels) } : {}),
+              ...(labelsFromLines(p.nodeLabels)
+                ? { nodeLabels: labelsFromLines(p.nodeLabels) }
+                : {}),
             }))
           : [],
     },

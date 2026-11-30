@@ -280,6 +280,14 @@ describe('cluster blueprints over HTTP (FP-34)', () => {
       await send('post', '/api/blueprints/small/clusters', operator, body).expect(400);
     }
     expect(created).toHaveLength(0);
+    // FP40-F-08: by field, for the order form.
+    const res = await send('post', '/api/blueprints/small/clusters', operator, {
+      name: 'x',
+      parameters: { workerPools: { default: { replicas: 4 } } },
+    }).expect(400);
+    expect(res.body.fieldErrors).toEqual({
+      'parameters.workerPools.default.replicas': [expect.stringMatching(/<=3/)],
+    });
   });
 
   it('lets a role with only clusters.order order in its namespace (FP40-F-06)', async () => {

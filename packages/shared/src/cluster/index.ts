@@ -22,6 +22,7 @@ export * from './api.js';
 export * from './changes.js';
 export * from './hosting.js';
 export * from './blueprint.js';
+export * from './blueprint-order.js';
 export * from './overview.js';
 export * from './dashboard.js';
 export * from './wizard-draft.js';

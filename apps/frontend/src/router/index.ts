@@ -8,6 +8,7 @@ import BlueprintsView from '../views/BlueprintsView.vue';
 import ChangePasswordView from '../views/ChangePasswordView.vue';
 import ClusterDetailView from '../views/ClusterDetailView.vue';
 import ClustersView from '../views/ClustersView.vue';
+import ClusterOrderView from '../views/ClusterOrderView.vue';
 import ClusterWizardView from '../views/ClusterWizardView.vue';
 import ConnectionsView from '../views/ConnectionsView.vue';
 import CredentialsView from '../views/CredentialsView.vue';
@@ -70,6 +71,14 @@ export const routes: RouteRecordRaw[] = [
     component: ClusterWizardView,
     // FP40-F-04: blueprint admins build a blueprint's base spec in the wizard.
     meta: { permission: ['clusters.create', 'blueprints.manage'] },
+  },
+  {
+    // FP40-F-07, FP40-F-08: clusters from blueprints; the blueprint endpoint takes either.
+    path: '/clusters/order/:blueprint?',
+    name: 'cluster-order',
+    component: ClusterOrderView,
+    props: true,
+    meta: { permission: ['clusters.order', 'clusters.create'] },
   },
   {
     path: '/clusters/:namespace/:name',

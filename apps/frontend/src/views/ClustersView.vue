@@ -33,6 +33,13 @@ watch(
 );
 onBeforeUnmount(() => store.unwatchList());
 
+// FP40-F-07: blueprints may be in any connection, so ordering does not depend on the active one.
+const mayCreate = computed(
+  () =>
+    !!connections.active && auth.can('clusters.create', { connection: connections.active.name }),
+);
+const mayOrder = computed(() => auth.canAny(['clusters.order', 'clusters.create']));
+
 const headers = computed(() => [
   // Namespace below the name and distribution below the version keep the table within the page.
   { title: t('clusters.name'), key: 'name', minWidth: 200 },
@@ -109,14 +116,43 @@ const phaseColor = (c: ClusterSummary) =>
         clearable
         style="max-width: 20rem"
       />
+      <!-- FP40-F-07: from a blueprint or custom (the wizard); only ordering goes directly. -->
+      <v-menu v-if="mayCreate">
+        <template #activator="{ props: menu }">
+          <v-btn
+            v-bind="menu"
+            color="primary"
+            variant="flat"
+            prepend-icon="mdi-plus"
+            append-icon="mdi-menu-down"
+            data-testid="new-cluster"
+          >
+            {{ t('clusters.create') }}
+          </v-btn>
+        </template>
+        <v-list density="comfortable" max-width="380">
+          <v-list-item
+            :to="{ name: 'cluster-order' }"
+            prepend-icon="mdi-file-document-check-outline"
+            :title="t('clusters.fromBlueprint')"
+            :subtitle="t('clusters.fromBlueprintHint')"
+            data-testid="new-cluster-blueprint"
+          />
+          <v-list-item
+            :to="{ name: 'cluster-new' }"
+            prepend-icon="mdi-tune-variant"
+            :title="t('clusters.custom')"
+            :subtitle="t('clusters.customHint')"
+            data-testid="new-cluster-custom"
+          />
+        </v-list>
+      </v-menu>
       <v-btn
-        v-if="
-          connections.active && auth.can('clusters.create', { connection: connections.active.name })
-        "
+        v-else-if="mayOrder"
         color="primary"
         variant="flat"
         prepend-icon="mdi-plus"
-        :to="{ name: 'cluster-new' }"
+        :to="{ name: 'cluster-order' }"
         data-testid="new-cluster"
       >
         {{ t('clusters.create') }}
