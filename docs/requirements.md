@@ -1469,10 +1469,10 @@ Acceptance of part 2 on kind (2026-11-28): SeaweedFS 4.55 as S3-compatible stora
 
 **Acceptance criteria**
 
-- [ ] Part 1: an admin saves a blueprint from the wizard without creating a cluster; only the dry run reaches the management cluster. Saving is refused while the check has blockers. The button is missing for users without `blueprints.manage`.
-- [ ] Part 1: spec → wizard → spec is unchanged for every snapshot spec (test); a spec with fields the wizard cannot show blocks "Edit base spec in wizard" with a message.
-- [ ] Part 1: an admin changes the base spec of a saved blueprint in the wizard (e.g. an added add-on); the blueprint is changed after a check, its existing clusters are not.
-- [ ] Part 1: a Playwright test covers saving a blueprint from the wizard and editing its base spec in the wizard.
+- [x] Part 1: an admin saves a blueprint from the wizard without creating a cluster; only the dry run reaches the management cluster. Saving is refused while the check has blockers. The button is missing for users without `blueprints.manage`.
+- [x] Part 1: spec → wizard → spec is unchanged for every snapshot spec (test); a spec with fields the wizard cannot show blocks "Edit base spec in wizard" with a message.
+- [x] Part 1: an admin changes the base spec of a saved blueprint in the wizard (e.g. an added add-on); the blueprint is changed after a check, its existing clusters are not.
+- [x] Part 1: a Playwright test covers saving a blueprint from the wizard and editing its base spec in the wizard.
 - [ ] Part 2: a custom role with `view` and `clusters.order` in `home/team-a` orders a cluster from a blueprint in `team-a`, in the UI and with `curl`. It gets `403` for `POST …/clusters`, for the wizard's cloud lookups and for a blueprint in another namespace; the UI shows no "Custom".
 - [ ] Part 2: the endpoint matrix test shows unchanged access for viewer, operator, admin and namespace user; a custom role with `clusters.create` still orders from a blueprint.
 - [ ] Part 2: the order form refuses values outside the limits with the API's messages; the ordered cluster carries the blueprint annotation and becomes ready.
@@ -1480,6 +1480,8 @@ Acceptance of part 2 on kind (2026-11-28): SeaweedFS 4.55 as S3-compatible stora
 - [ ] Part 2: scaling a Proxmox VE blueprint cluster up takes free addresses of the blueprint's pool; an exhausted pool answers `409` and changes nothing (tests).
 - [ ] Part 2: live on Proxmox VE, a user with only `clusters.order` orders a cluster in the UI, and an admin scales it within the limits.
 - [ ] Part 2: a Playwright test covers ordering from a blueprint.
+
+Acceptance of part 1 (2026-11-30): the wizard's spec is built in `packages/shared` (`specFromDraft`), and `draftFromSpec` fills the wizard again; `wizardGaps` builds the spec once more and names every difference. All specs of the transformation snapshot tests (OpenStack, AWS, Google Cloud, Proxmox VE; RKE2, k0s, kubeadm; standard, all-in-one with one, three and five nodes, hosted, air-gapped, bastion, root disks, node customization, mirrors, LoadBalancer addresses) and the base specs of the blueprint snapshots round-trip without loss; the snapshots are unchanged. What only a running cluster carries (rebuild times, resolved air-gap artifacts, the blueprint binding, a disabled bastion, the unused machine fields of a hosted control plane) is ignored; the rollout settings of a single pool and a running upgrade are named as gaps (tests). Read-only against the development app on kind: the base specs of the eight saved blueprints (OpenStack and AWS, RKE2 and k0s, standard and all-in-one) have no gaps. The Playwright test answers blueprints, credentials and cloud lookups from fixtures: an admin edits the base spec of a saved blueprint in the wizard and saves it, and the saved request keeps every field of the base spec and the parameters; an admin builds a new cluster in the wizard, saves it as blueprint, and no cluster is created; a wizard opened for a blueprint after a reload says that the editor is gone. The route matrix test pins that the selection lists and the cluster preview accept `blueprints.manage` while creating a cluster still needs `clusters.create`.
 
 ## 7. Non-functional requirements
 

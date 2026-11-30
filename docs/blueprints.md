@@ -92,8 +92,28 @@ The blueprints page suggests the /16 of the node network as pool for a new bluep
 
 ## Saving a blueprint
 
-The Blueprints page (users with `blueprints.manage`, admins) creates a blueprint from the spec of an
-existing cluster. **Check** builds the cluster with the default parameters, shows the generated
+The Blueprints page (users with `blueprints.manage`, admins) creates a blueprint from a base spec.
+The base spec comes from one of two places:
+
+- **An existing cluster** created by the app: choose the connection and the cluster.
+- **The cluster wizard** (FP-40), without creating a cluster:
+  - In the wizard's last step, **Save as blueprint…** opens the blueprint editor with the wizard's
+    spec. Nothing is created in the management cluster, and no cloud resources cost money.
+  - In the editor, **Build base spec in wizard** (new blueprint) or **Edit base spec in wizard**
+    (saved blueprint) opens the wizard filled with the base spec. **Save as blueprint…** in its
+    last step takes the spec back to the same editor; **Back without changes** returns unchanged.
+  - Parameters, limits and the pool stay in the editor. If the new base spec no longer has a worker
+    pool, its parameters are removed; if the distribution changed, the offered versions are
+    removed. The editor says so.
+  - The wizard edits a base spec only if it can show every setting of it. A spec with settings the
+    wizard has no field for, such as the rollout settings of a single worker pool or a running
+    upgrade, blocks **Edit base spec in wizard** with a message.
+  - The editor's state is kept in the browser tab while the wizard is open. After a page reload the
+    wizard starts as a normal wizard and says so.
+  - Without `clusters.create`, the wizard offers only **Save as blueprint…**; its selection lists
+    and preview accept `blueprints.manage` (FP40-F-04).
+
+**Check** builds the cluster with the default parameters, shows the generated
 YAML and runs a dry run on the management cluster, with the same blockers as the wizard: providers
 installed, credential tested and allowed in the namespace, versions in the catalog. **Save** is
 possible only after a check without blockers.
