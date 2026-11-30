@@ -935,7 +935,7 @@
           "Blueprints"
         ],
         "summary": "Create a cluster from a blueprint",
-        "description": "Builds the cluster spec from the blueprint, the parameters and additional labels, and applies it without a preview (ADR-0035). Needs clusters.create in the blueprint namespace.\n\nRequires permission `clusters.create`. Checked in the connection of the route (any namespace).",
+        "description": "Builds the cluster spec from the blueprint, the parameters and additional labels, and applies it without a preview (ADR-0035). Needs clusters.order or clusters.create in the blueprint namespace.\n\nRequires permission `clusters.order` or `clusters.create`. Checked in the connection of the route (any namespace).",
         "parameters": [
           {
             "name": "blueprint",
@@ -982,6 +982,7 @@
           }
         },
         "x-permission": [
+          "clusters.order",
           "clusters.create"
         ]
       }
@@ -13789,6 +13790,7 @@
         "enum": [
           "view",
           "clusters.create",
+          "clusters.order",
           "clusters.change",
           "clusters.delete",
           "clusters.kubeconfig",
@@ -15913,7 +15915,7 @@
             "maxLength": 300
           },
           "permissions": {
-            "maxItems": 18,
+            "maxItems": 19,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Permission"
@@ -17785,7 +17787,7 @@
             "maxLength": 300
           },
           "permissions": {
-            "maxItems": 18,
+            "maxItems": 19,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Permission"

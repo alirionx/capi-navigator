@@ -58,6 +58,7 @@ spec:
                     enum:
                       - view
                       - clusters.create
+                      - clusters.order
                       - clusters.change
                       - clusters.delete
                       - clusters.kubeconfig

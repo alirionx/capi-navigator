@@ -282,6 +282,31 @@ describe('cluster blueprints over HTTP (FP-34)', () => {
     expect(created).toHaveLength(0);
   });
 
+  it('lets a role with only clusters.order order in its namespace (FP40-F-06)', async () => {
+    await send('post', '/api/roles', admin, {
+      name: 'orderer',
+      displayName: 'Orders from blueprints',
+      permissions: ['clusters.order'],
+    }).expect(201);
+    const orderer = await createUser('osb-orderer', [
+      { role: 'orderer', connections: ['home'], namespaces: ['osb'] },
+    ]);
+    const elsewhere = await createUser('team-orderer', [
+      { role: 'orderer', connections: ['home'], namespaces: ['team-a'] },
+    ]);
+    await send('post', '/api/blueprints/small/clusters', orderer, { name: 'ordered' }).expect(201);
+    expect(created.map((c) => c.spec.namespace)).toEqual(['osb']);
+    const res = await send('post', '/api/blueprints/small/clusters', elsewhere, {
+      name: 'other',
+    }).expect(403);
+    expect(res.body.message).toBe(
+      'This action requires the permission clusters.order or clusters.create in namespace osb',
+    );
+    // Managing blueprints stays with blueprints.manage.
+    await send('post', '/api/blueprints/preview', orderer, blueprint()).expect(403);
+    expect(created).toHaveLength(1);
+  });
+
   it('replaces the blueprint as a whole (FP34-F-08)', async () => {
     const res = await send('put', '/api/blueprints/small', admin, {
       spec: { ...blueprint().spec, displayName: 'Small', parameters: {} },

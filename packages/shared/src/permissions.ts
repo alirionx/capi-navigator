@@ -15,10 +15,14 @@ export const BUILTIN_ROLE_NAMES = [NAMESPACE_USER_ROLE, ...ROLES] as const;
 export const BuiltinRoleSchema = z.enum(BUILTIN_ROLE_NAMES);
 export type BuiltinRole = z.infer<typeof BuiltinRoleSchema>;
 
-/** Permissions of FP-19 (requirements section 6, ADR-0015). */
+/**
+ * Permissions of FP-19 (requirements section 6, ADR-0015). `clusters.order` creates clusters from
+ * blueprints only (FP40-F-06, ADR-0048).
+ */
 export const PERMISSIONS = [
   'view',
   'clusters.create',
+  'clusters.order',
   'clusters.change',
   'clusters.delete',
   'clusters.kubeconfig',
@@ -45,6 +49,7 @@ export type Permission = z.infer<typeof PermissionSchema>;
  */
 export const SCOPABLE_PERMISSIONS: readonly Permission[] = [
   'clusters.create',
+  'clusters.order',
   'clusters.change',
   'clusters.delete',
   'clusters.kubeconfig',
@@ -62,6 +67,7 @@ export const PERMISSION_GROUPS: { group: string; permissions: Permission[] }[] =
     group: 'Workload clusters',
     permissions: [
       'clusters.create',
+      'clusters.order',
       'clusters.change',
       'clusters.delete',
       'clusters.kubeconfig',
@@ -107,6 +113,7 @@ export const BUILTIN_ROLES: Record<
     permissions: [
       'view',
       'clusters.create',
+      'clusters.order',
       'clusters.change',
       'clusters.delete',
       'clusters.kubeconfig',

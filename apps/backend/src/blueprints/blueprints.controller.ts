@@ -124,11 +124,12 @@ export class BlueprintsController {
   }
 
   /** FP34-F-05, ADR-0035: the blueprint is the reviewed preview, so this applies directly. */
-  @Requires('clusters.create', { scopeFromBlueprint: 'blueprint' })
+  // FP40-F-06: clusters.order is enough; clusters.create keeps working for existing roles and tokens.
+  @Requires(['clusters.order', 'clusters.create'], { scopeFromBlueprint: 'blueprint' })
   @Api({
     summary: 'Create a cluster from a blueprint',
     description:
-      'Builds the cluster spec from the blueprint, the parameters and additional labels, and applies it without a preview (ADR-0035). Needs clusters.create in the blueprint namespace.',
+      'Builds the cluster spec from the blueprint, the parameters and additional labels, and applies it without a preview (ADR-0035). Needs clusters.order or clusters.create in the blueprint namespace.',
     response: ClusterSummarySchema,
   })
   @Post(':blueprint/clusters')

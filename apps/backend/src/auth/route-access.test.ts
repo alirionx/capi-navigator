@@ -53,7 +53,7 @@ describe('endpoint permissions (FP19-F-01, FP19-F-05)', async () => {
     'GET /api/connections/:connection/clusters/:namespace/:name/hosted-control-plane': 'viewer',
     // FP18-F-07: logs may contain secrets, so not for viewers (ADR-0036).
     'GET /api/connections/:connection/clusters/:namespace/:name/logs': 'operator',
-    // FP-34: cluster blueprints; creating from one needs clusters.create like the wizard.
+    // FP-34: cluster blueprints; creating from one needs clusters.order or clusters.create.
     'GET /api/blueprints': 'viewer',
     'POST /api/blueprints/preview': 'admin',
     'POST /api/blueprints': 'admin',
@@ -145,5 +145,28 @@ describe('endpoint permissions (FP19-F-01, FP19-F-05)', async () => {
     });
     // Creating stays with clusters.create.
     expect(rule('POST /api/connections/:connection/clusters').anyOf).toEqual(['clusters.create']);
+  });
+
+  it('lets clusters.order create from blueprints only, not through the wizard (FP40-F-06)', () => {
+    const orderOnly: RolePermissions = () => ['view', 'clusters.order'];
+    const scope = { connection: 'c', namespace: 'n' };
+    const allowed = routes
+      .filter((r) => {
+        const rule = meta<PermissionRule>(PERMISSION_KEY, r.handler, r.controller);
+        return (
+          rule &&
+          !rule.signedIn &&
+          !rule.anyOf.includes('view') &&
+          rule.anyOf.some((p) => allows([{ role: 'orderer' }], orderOnly, p, scope))
+        );
+      })
+      .map((r) => r.route);
+    expect(allowed).toEqual(['POST /api/blueprints/:blueprint/clusters']);
+    expect(
+      meta<PermissionRule>(
+        PERMISSION_KEY,
+        routes.find((r) => r.route === 'POST /api/blueprints/:blueprint/clusters')!.handler,
+      ),
+    ).toEqual({ anyOf: ['clusters.order', 'clusters.create'], scopeFromBlueprint: 'blueprint' });
   });
 });

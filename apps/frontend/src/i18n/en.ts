@@ -1916,6 +1916,8 @@ export const en = {
     },
     view: 'Read everything: clusters, status, YAML, dashboard, providers, add-ons, events.',
     clusters_create: 'Create workload clusters, incl. cloud lookups in the wizard.',
+    clusters_order:
+      'Create workload clusters from blueprints only: no wizard, only the parameters a blueprint offers.',
     clusters_change:
       'Day-2 changes incl. upgrades and infrastructure settings, scaling, labels (assigns add-ons) and bastion.',
     clusters_delete: 'Delete workload clusters.',

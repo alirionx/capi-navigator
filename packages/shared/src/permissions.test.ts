@@ -7,6 +7,7 @@ import {
   displayRole,
   hasUserManager,
   isBuiltinRole,
+  isScopable,
   NAMESPACE_USER_ROLE,
   PERMISSION_GROUPS,
   PERMISSIONS,
@@ -36,6 +37,21 @@ describe('permissions (FP-19, ADR-0015)', () => {
     expect(viewer.permissions.every((p) => operator.permissions.includes(p))).toBe(true);
     expect(operator.permissions.every((p) => admin.permissions.includes(p))).toBe(true);
     expect(admin.permissions).toEqual(PERMISSIONS);
+  });
+
+  it('adds clusters.order to operator and admin and makes it scopable (FP40-F-06)', () => {
+    expect(BUILTIN_ROLES.operator.permissions).toContain('clusters.order');
+    expect(BUILTIN_ROLES.viewer.permissions).not.toContain('clusters.order');
+    expect(isScopable('clusters.order')).toBe(true);
+    const orderer = [{ role: 'orderer', connections: ['home'], namespaces: ['team-a'] }];
+    const custom: RolePermissions = (n) =>
+      n === 'orderer' ? ['view', 'clusters.order'] : roles(n);
+    const scope = { connection: 'home', namespace: 'team-a' };
+    expect(allows(orderer, custom, 'clusters.order', scope)).toBe(true);
+    expect(allows(orderer, custom, 'clusters.create', scope)).toBe(false);
+    expect(allows(orderer, custom, 'clusters.order', { ...scope, namespace: 'team-b' })).toBe(
+      false,
+    );
   });
 
   it('grants unlimited assignments everywhere', () => {

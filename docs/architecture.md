@@ -361,8 +361,8 @@ labels and `blueprint: <name>`, and the result goes through `ClustersService.cre
 preview (ADR-0035). With a pool, the infrastructure plugin's `addressPool` hands out the free part
 first: addresses on Proxmox VE, a node network on OpenStack. What counts as used comes from the
 provider's infrastructure clusters in the management cluster and, on OpenStack, from the subnets
-of the project (ADR-0038); orders of a connection run one after another. The permission guard takes connection and namespace of `clusters.create` from
-the blueprint. The transformation writes `blueprint` as annotation on the `Cluster`, so every later
+of the project (ADR-0038); orders of a connection run one after another. The permission guard takes connection and namespace of `clusters.order` or
+`clusters.create` (FP40-F-06) from the blueprint. The transformation writes `blueprint` as annotation on the `Cluster`, so every later
 apply keeps it; the change pipeline refuses changes of such clusters except upgrade and reapply by
 `blueprints.manage`. Details: [blueprints.md](blueprints.md).
 
