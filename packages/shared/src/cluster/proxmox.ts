@@ -2,7 +2,7 @@ import { PROXMOX_CREDENTIAL_ANNOTATION } from '../credentials.js';
 import { PROXMOX_LB_ADDRESSES_ANNOTATION, PROXMOX_STORAGE_LABEL } from './addons.js';
 import type { ManifestObject } from '../operator-manifests.js';
 import type { InfraTransformPlugin } from './plugins.js';
-import { HOSTED_ON_LABEL, type MachineGroup, type ProxmoxInfra } from './spec.js';
+import { HOSTED_ON_LABEL, type ClusterSpec, type MachineGroup, type ProxmoxInfra } from './spec.js';
 import {
   formatIpv4,
   ipv4RangeInCidr,
@@ -392,22 +392,8 @@ export const proxmoxPlugin: InfraTransformPlugin<ProxmoxInfra> = {
     },
     used: (others) => others.flatMap((o) => addressesOf(o).theirs),
     assign(spec, infra, pool, used) {
-      const hosted = spec.topology.mode === 'hosted';
-      const groups = [
-        ...(hosted ? [] : [spec.topology.controlPlane]),
-        ...spec.topology.workerPools,
-      ];
-      // One rollout at a time (FP-7): at most the largest surge of a group in addition.
-      const surge = Math.max(
-        hosted ? 0 : 1,
-        spec.rollout.maxSurge,
-        ...spec.topology.workerPools.map((p) => p.rollout?.maxSurge ?? 0),
-      );
-      const nodes = groups.reduce((n, g) => n + g.replicas, 0) + surge;
-      const lb = (infra.network.loadBalancerAddresses ?? []).reduce((n, r) => {
-        const range = parseIpv4Range(r);
-        return n + (range ? range.end - range.start + 1 : 0);
-      }, 0);
+      const { nodes, surge } = nodeAddressesNeeded(spec);
+      const lb = (infra.network.loadBalancerAddresses ?? []).reduce((n, r) => n + rangeSize(r), 0);
       const free = freeAddresses(pool, used, infra.network.nodeCidr, infra.network.gateway);
       const needed = 1 + nodes + lb;
       if (free.length < needed) {
@@ -421,6 +407,29 @@ export const proxmoxPlugin: InfraTransformPlugin<ProxmoxInfra> = {
           addresses: toRanges(free.slice(1, 1 + nodes)),
           ...(lb ? { loadBalancerAddresses: toRanges(free.slice(1 + nodes, needed)) } : {}),
         },
+      };
+    },
+
+    grow(spec, infra, pool, used) {
+      const { nodes, surge } = nodeAddressesNeeded(spec);
+      const own = infra.network.addresses;
+      const have = own.reduce((n, r) => n + rangeSize(r), 0);
+      if (have >= nodes) return infra;
+      // Its own addresses count as used even if the management cluster does not show them yet.
+      const taken = [
+        ...used,
+        ...own,
+        infra.apiEndpoint,
+        ...(infra.network.loadBalancerAddresses ?? []),
+      ];
+      const free = freeAddresses(pool, taken, infra.network.nodeCidr, infra.network.gateway);
+      const missing = nodes - have;
+      if (free.length < missing) {
+        return `The address pool has ${free.length} free address(es); the cluster needs ${missing} more for ${nodes} node addresses (including ${surge} for rollouts).`;
+      }
+      return {
+        ...infra,
+        network: { ...infra.network, addresses: [...own, ...toRanges(free.slice(0, missing))] },
       };
     },
   },
@@ -505,6 +514,26 @@ export const proxmoxPlugin: InfraTransformPlugin<ProxmoxInfra> = {
       },
     ];
   },
+};
+
+/**
+ * Node addresses a cluster needs (FP34-F-14): its machines plus, for one rollout at a time
+ * (FP-7), the largest surge of a group.
+ */
+function nodeAddressesNeeded(spec: ClusterSpec): { nodes: number; surge: number } {
+  const hosted = spec.topology.mode === 'hosted';
+  const groups = [...(hosted ? [] : [spec.topology.controlPlane]), ...spec.topology.workerPools];
+  const surge = Math.max(
+    hosted ? 0 : 1,
+    spec.rollout.maxSurge,
+    ...spec.topology.workerPools.map((p) => p.rollout?.maxSurge ?? 0),
+  );
+  return { nodes: groups.reduce((n, g) => n + g.replicas, 0) + surge, surge };
+}
+
+const rangeSize = (r: string): number => {
+  const range = parseIpv4Range(r);
+  return range ? range.end - range.start + 1 : 0;
 };
 
 /** Addresses an infrastructure cluster uses: nodes, API endpoint and LoadBalancer ranges. */

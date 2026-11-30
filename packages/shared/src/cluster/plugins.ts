@@ -114,6 +114,12 @@ export interface InfraTransformPlugin<T extends Infrastructure = Infrastructure>
     used(others: Record<string, unknown>[]): string[];
     /** The infrastructure with addresses from the pool, or why the pool does not suffice. */
     assign(spec: ClusterSpec, infra: T, pool: string[], used: string[]): T | string;
+    /**
+     * FP40-F-10: the infrastructure of a changed cluster with as many further addresses from the
+     * pool as its nodes now need, its own addresses kept; unchanged if it has enough. Unset when
+     * the pool's part does not depend on the size (a node network).
+     */
+    grow?(spec: ClusterSpec, infra: T, pool: string[], used: string[]): T | string;
   };
   /** Likely mistakes that do not block, shown in the preview, e.g. public DNS when air-gapped. */
   warnings?(spec: ClusterSpec, infra: T): string[];
