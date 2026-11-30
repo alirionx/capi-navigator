@@ -132,4 +132,18 @@ describe('endpoint permissions (FP19-F-01, FP19-F-05)', async () => {
       namespaceFromBody: 'spec.namespace',
     });
   });
+
+  it('lets blueprint admins use the wizard: cloud lookups and the preview (FP40-F-04)', () => {
+    const rule = (route: string) =>
+      meta<PermissionRule>(PERMISSION_KEY, routes.find((r) => r.route === route)!.handler)!;
+    expect(
+      rule('GET /api/connections/:connection/credentials/:provider/:name/lookups/:kind').anyOf,
+    ).toEqual(['clusters.create', 'clusters.change', 'blueprints.manage']);
+    expect(rule('POST /api/connections/:connection/clusters/preview')).toEqual({
+      anyOf: ['clusters.create', 'blueprints.manage'],
+      namespaceFromBody: 'spec.namespace',
+    });
+    // Creating stays with clusters.create.
+    expect(rule('POST /api/connections/:connection/clusters').anyOf).toEqual(['clusters.create']);
+  });
 });

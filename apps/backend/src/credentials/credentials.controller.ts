@@ -146,8 +146,11 @@ export class CredentialsController {
     return this.credentials.test(connection, provider, name);
   }
 
-  /** Selection lists for the cluster wizard; operators create clusters (FP-5). */
-  @Requires(['clusters.create', 'clusters.change'])
+  /**
+   * Selection lists for the cluster wizard; operators create clusters (FP-5), admins build the
+   * base spec of a blueprint in the wizard (FP40-F-04).
+   */
+  @Requires(['clusters.create', 'clusters.change', 'blueprints.manage'])
   @Api({
     summary: 'Selection lists from the cloud (images, sizes, networks, ...)',
     description: 'Used by the wizard and day-2 forms; the credential never leaves the backend.',

@@ -4510,7 +4510,7 @@
           "Clusters"
         ],
         "summary": "Preview creating a cluster from a cluster spec",
-        "description": "Dry run on the management cluster; nothing is changed. Shows the generated objects or diff first (hard rule 6).\n\nRequires permission `clusters.create`. Checked in the connection of the route and the namespace in `spec.namespace`.",
+        "description": "Dry run on the management cluster; nothing is changed. Shows the generated objects or diff first (hard rule 6).\n\nRequires permission `clusters.create` or `blueprints.manage`. Checked in the connection of the route and the namespace in `spec.namespace`.",
         "parameters": [
           {
             "name": "connection",
@@ -4557,7 +4557,8 @@
           }
         },
         "x-permission": [
-          "clusters.create"
+          "clusters.create",
+          "blueprints.manage"
         ]
       }
     },
@@ -4860,7 +4861,7 @@
           "Credentials"
         ],
         "summary": "Selection lists from the cloud (images, sizes, networks, ...)",
-        "description": "Used by the wizard and day-2 forms; the credential never leaves the backend.\n\nRequires permission `clusters.create` or `clusters.change`. Checked in the connection of the route (any namespace).",
+        "description": "Used by the wizard and day-2 forms; the credential never leaves the backend.\n\nRequires permission `clusters.create` or `clusters.change` or `blueprints.manage`. Checked in the connection of the route (any namespace).",
         "parameters": [
           {
             "name": "connection",
@@ -4927,7 +4928,8 @@
         },
         "x-permission": [
           "clusters.create",
-          "clusters.change"
+          "clusters.change",
+          "blueprints.manage"
         ]
       }
     },

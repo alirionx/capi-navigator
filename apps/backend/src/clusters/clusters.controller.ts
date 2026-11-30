@@ -155,8 +155,11 @@ export class ClustersController {
     );
   }
 
-  /** Preview: generated YAML, dry run and blockers (hard rule 6, FP5-F-08). */
-  @Requires('clusters.create', { namespaceFromBody: 'spec.namespace' })
+  /**
+   * Preview: generated YAML, dry run and blockers (hard rule 6, FP5-F-08); also for the base spec
+   * of a blueprint built in the wizard (FP40-F-04).
+   */
+  @Requires(['clusters.create', 'blueprints.manage'], { namespaceFromBody: 'spec.namespace' })
   @Api({
     summary: 'Preview creating a cluster from a cluster spec',
     description:
