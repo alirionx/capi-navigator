@@ -3,6 +3,7 @@ import { renderManifests } from '../operator-manifests.js';
 import { setBastion, SpecChangeError } from './changes.js';
 import { ClusterSpecSchema, type ClusterSpecInput } from './spec.js';
 import { transform, type TransformContext } from './transform.js';
+import { wizardGaps } from './wizard-draft.js';
 
 const ctx: TransformContext = {
   credential: { secret: { name: 'capi-navigator-credential-gcp-dev', namespace: 'capg-system' } },
@@ -182,4 +183,13 @@ describe('Google Cloud specifics (FP25-F-06, FP25-F-07, ADR-0022)', () => {
     const spec = ClusterSpecSchema.parse(gcp());
     expect(() => setBastion(spec, { enabled: true })).toThrow(SpecChangeError);
   });
+});
+
+describe('the wizard edits the snapshot specs without loss (FP40-F-03)', () => {
+  for (const flavor of ['rke2', 'k0s', 'kubeadm'] as const) {
+    it(`${flavor} standard and all-in-one in one zone`, () => {
+      expect(wizardGaps(gcp(flavor))).toEqual([]);
+      expect(wizardGaps(allInOne(inZone(gcp(flavor), 'europe-west6-b')))).toEqual([]);
+    });
+  }
 });

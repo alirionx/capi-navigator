@@ -13,6 +13,7 @@ import {
 } from './blueprint.js';
 import type { ClusterSpecInput, OpenStackInfra } from './spec.js';
 import { INFRA_PLUGINS, transform, type TransformContext } from './transform.js';
+import { wizardGaps } from './wizard-draft.js';
 
 const workers = (machineSize: string) => ({
   mode: 'standard' as const,
@@ -456,4 +457,10 @@ describe('cluster blueprints (FP-34)', () => {
       },
     );
   });
+});
+
+describe('the wizard edits the base specs of the snapshots without loss (FP40-F-03)', () => {
+  it.each(Object.keys(SPECS))('%s', (provider) =>
+    expect(wizardGaps(SPECS[provider]!.cluster)).toEqual([]),
+  );
 });

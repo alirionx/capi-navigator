@@ -3,6 +3,7 @@ import { renderManifests } from '../operator-manifests.js';
 import { applySpecChange } from './changes.js';
 import { ClusterSpecSchema, type ClusterSpecInput } from './spec.js';
 import { transform, type TransformContext } from './transform.js';
+import { wizardGaps } from './wizard-draft.js';
 
 const ctx: TransformContext = { credential: { cloudName: 'infomaniak' } };
 const VERSIONS = { rke2: 'v1.35.9+rke2r1', k0s: 'v1.35.8+k0s.1', kubeadm: 'v1.35.9' } as const;
@@ -96,4 +97,13 @@ describe('all-in-one with three or five nodes (FP-26)', () => {
     const back = applySpecChange(three, { type: 'scaleControlPlane', replicas: 1 }, new Date());
     expect(back.topology.controlPlane.replicas).toBe(1);
   });
+});
+
+describe('the wizard edits the snapshot specs without loss (FP40-F-03)', () => {
+  for (const flavor of ['rke2', 'k0s', 'kubeadm'] as const) {
+    it(`${flavor} with three and five nodes`, () => {
+      expect(wizardGaps(aio(flavor))).toEqual([]);
+      expect(wizardGaps(aio(flavor, 5))).toEqual([]);
+    });
+  }
 });

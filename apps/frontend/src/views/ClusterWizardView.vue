@@ -12,16 +12,20 @@ import {
   stepFields,
   tenantRequests,
   type HostView,
-  infraFromValues,
   MANIFEST_ADDONS,
-  initialInfraValues,
   type ClusterPreview,
   type ClusterSpecInput,
   type Credential,
   type Infrastructure,
-  type InfraValues,
-  type KubernetesFlavor,
   type LookupOption,
+  defaultWizardVersion,
+  newWizardDraft,
+  specFromDraft,
+  wizardAirGapped,
+  wizardSnapshotPreset,
+  wizardSnapshotSwitch,
+  type WizardCustomization,
+  type WizardDraft,
 } from '@capi-navigator/shared';
 import ErrorAlert from '../components/ErrorAlert.vue';
 import MissingArtifacts from '../components/MissingArtifacts.vue';
@@ -48,87 +52,14 @@ const clusters = useClustersStore();
 const auth = useAuthStore();
 
 const step = ref(1);
-const defaultVersion = (flavor: KubernetesFlavor) =>
-  distributionCatalog(flavor)!.versions.find((v) => v.default)!.version;
-const emptyCustomization = () => ({
+const emptyCustomization = (): WizardCustomization => ({
   files: [],
-  preCommands: [] as string[],
-  postCommands: [] as string[],
+  preCommands: [],
+  postCommands: [],
 });
-type Custom = {
-  files: {
-    path: string;
-    content?: string;
-    contentFromSecret?: { name: string; key: string };
-    permissions?: string;
-  }[];
-  preCommands: string[];
-  postCommands: string[];
-};
-type Group = {
-  machineSize: string;
-  image?: string;
-  rootVolumeSizeGB?: number;
-  rootVolumeType?: string;
-  customization: Custom;
-};
 
-const draft = reactive({
-  name: '',
-  namespace: 'default',
-  labels: [] as string[],
-  /** FP9-F-06: RKE2 or k0s, RKE2 by default. */
-  flavor: 'rke2' as KubernetesFlavor,
-  version: defaultVersion('rke2'),
-  /** The first provider of the plugins (OpenStack). */
-  provider: Object.keys(INFRA_PLUGINS)[0] as Infrastructure['provider'],
-  credential: '',
-  mode: 'standard' as 'standard' | 'all-in-one' | 'hosted',
-  /** FP-24: host cluster and etcd volume of a hosted control plane. */
-  hostedHost: '',
-  hostedEtcdGiB: 1,
-  /** FP24-F-01: this cluster hosts the control planes of others. */
-  controlPlaneHost: false,
-  /** FP5-F-19: mirror the control plane root disk to all worker pools. */
-  sameRootDisk: false,
-  cp: {
-    replicas: 1 as 1 | 3 | 5,
-    machineSize: '',
-    customization: emptyCustomization(),
-  } as Group & { replicas: 1 | 3 | 5 },
-  pools: [
-    {
-      name: 'default',
-      replicas: 2,
-      machineSize: '',
-      customization: emptyCustomization(),
-      nodeLabels: [] as string[],
-    },
-  ] as (Group & {
-    name: string;
-    replicas: number;
-    nodeLabels: string[];
-  })[],
-  /** Infrastructure step per provider, from the plugins' form descriptions (FP25-F-05). */
-  infra: Object.fromEntries(
-    Object.entries(INFRA_PLUGINS).map(([p, plugin]) => [p, initialInfraValues(plugin.form)]),
-  ) as Record<Infrastructure['provider'], InfraValues>,
-  /** FP5-F-20: bastion host. */
-  bastion: { enabled: false, machineSize: '', allowedCidrs: [] as string[] },
-  addons: { ccm: true, csi: true, reboot: false, snapshots: false },
-  /** FP10-F-04: CNI preset for distributions without one; FP10-F-09: mirrors. */
-  cni: true,
-  packageRepository: '',
-  binaryDownloads: '',
-  podCidr: '10.42.0.0/16',
-  serviceCidr: '10.43.0.0/16',
-  sshKeys: '',
-  maxSurge: 1,
-  maxUnavailable: 0,
-  grantNamespace: false,
-  /** FP29-F-11: off by default, also where the connection has an internal registry. */
-  airGapped: false,
-});
+/** The form state; the spec is built from it in the shared module (FP40-F-03). */
+const draft = reactive<WizardDraft>(newWizardDraft());
 /** FP19-F-10: users limited to namespaces may only create clusters there. */
 const allowedNamespaces = computed(() =>
   connections.activeName ? auth.namespacesFor('clusters.create', connections.activeName) : 'all',
@@ -145,9 +76,7 @@ watch(
 const flavorPlugin = computed(() => FLAVOR_PLUGINS[draft.flavor]);
 /** FP29-F-11: the connection's internal registry, if the distribution can use it. */
 const registry = computed(() => connections.active?.internalRegistry);
-const airGapped = computed(
-  () => !!registry.value && !!flavorPlugin.value?.airGap && draft.airGapped,
-);
+const airGapped = computed(() => wizardAirGapped(draft, { registry: registry.value }));
 /** What images or templates must contain for air-gapped nodes (FP29-F-15). */
 const airGapNeeds = computed(() =>
   [
@@ -273,7 +202,7 @@ const hostCapacity = computed(() => {
 
 watch(
   () => draft.flavor,
-  (f) => (draft.version = defaultVersion(f)),
+  (f) => (draft.version = defaultWizardVersion(f)),
 );
 
 // ---- credentials and selection lists (FP4-F-05, FP4-F-10) ----
@@ -439,84 +368,8 @@ watch(
   },
 );
 
-// ---- spec from the draft ----
-function kv(list: string[]): Record<string, string> | undefined {
-  const entries = list.map((l) => l.split('=')).filter(([k]) => k);
-  return entries.length > 0
-    ? Object.fromEntries(entries.map(([k, ...v]) => [k!.trim(), v.join('=').trim()]))
-    : undefined;
-}
-function group(g: Group) {
-  const c = g.customization;
-  const hasCustom = c.files.length + c.preCommands.length + c.postCommands.length > 0;
-  return {
-    machineSize: g.machineSize,
-    ...(g.image ? { image: g.image } : {}),
-    ...(g.rootVolumeSizeGB ? { rootVolumeSizeGB: Number(g.rootVolumeSizeGB) } : {}),
-    ...(g.rootVolumeType && (!form.value.machine.rootVolume.typeNeedsSize || g.rootVolumeSizeGB)
-      ? { rootVolumeType: g.rootVolumeType }
-      : {}),
-    ...(hasCustom ? { customization: c } : {}),
-  };
-}
-const spec = computed<ClusterSpecInput>(() => ({
-  name: draft.name.trim(),
-  namespace: draft.namespace.trim(),
-  ...(kv(draft.labels) ? { labels: kv(draft.labels) } : {}),
-  kubernetes: {
-    flavor: draft.flavor,
-    version: draft.version,
-    podCidr: draft.podCidr.trim(),
-    serviceCidr: draft.serviceCidr.trim(),
-    ...(flavorPlugin.value?.installsPackages && draft.packageRepository.trim()
-      ? { packageRepository: draft.packageRepository.trim() }
-      : {}),
-    ...(flavorPlugin.value?.installsPackages && draft.binaryDownloads.trim()
-      ? { binaryDownloads: draft.binaryDownloads.trim() }
-      : {}),
-  },
-  topology: {
-    mode: draft.mode,
-    // FP-24: a hosted control plane has no machines; its size is unused.
-    controlPlane:
-      draft.mode === 'hosted'
-        ? { machineSize: 'hosted', replicas: draft.cp.replicas }
-        : { ...group(draft.cp), replicas: draft.cp.replicas },
-    ...(draft.mode === 'hosted'
-      ? { hosted: { host: draft.hostedHost, etcdVolumeGiB: Number(draft.hostedEtcdGiB) } }
-      : {}),
-    workerPools:
-      draft.mode !== 'all-in-one'
-        ? draft.pools.map((p) => ({
-            ...group(p),
-            name: p.name.trim(),
-            replicas: Number(p.replicas),
-            ...(kv(p.nodeLabels) ? { nodeLabels: kv(p.nodeLabels) } : {}),
-          }))
-        : [],
-  },
-  rollout: { maxSurge: Number(draft.maxSurge), maxUnavailable: Number(draft.maxUnavailable) },
-  ...(draft.controlPlaneHost && draft.mode !== 'hosted' ? { controlPlaneHost: true } : {}),
-  addons: {
-    cloudControllerManager: draft.addons.ccm,
-    csiDriver: draft.addons.csi,
-    ...(draft.addons.reboot ? { rebootDaemon: true } : {}),
-    ...(snapshotSwitch.value && draft.addons.snapshots ? { volumeSnapshots: true } : {}),
-    ...(flavorPlugin.value?.needsCni && !draft.cni ? { cni: 'none' as const } : {}),
-  },
-  sshPublicKeys: draft.sshKeys
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean),
-  ...(airGapped.value ? { airGapped: { registry: registry.value!, artifacts: [] } } : {}),
-  infrastructure: infraFromValues(
-    draft.provider,
-    form.value,
-    infraValues.value,
-    draft.credential,
-    draft.bastion,
-  ) as ClusterSpecInput['infrastructure'],
-}));
+// ---- spec from the draft (FP40-F-03: built in the shared module) ----
+const spec = computed<ClusterSpecInput>(() => specFromDraft(draft, { registry: registry.value }));
 
 // ---- validation per step with the shared schema (FP5-F-02) ----
 const issues = computed(() => {
@@ -609,17 +462,11 @@ const presets = computed(() => [
   })),
 ]);
 /** The provider's CSI preset can take snapshots (e.g. AWS EBS); it needs the snapshot CRDs. */
-const snapshotPreset = computed(
-  () =>
-    draft.addons.csi &&
-    ADDON_PRESETS.some(
-      (p) => p.provider === draft.provider && p.kind === 'csi' && p.volumeSnapshots,
-    ),
-);
+const snapshotPreset = computed(() => wizardSnapshotPreset(draft));
 const snapshotsBuiltIn = computed(
   () => snapshotPreset.value && !!flavorPlugin.value?.volumeSnapshots,
 );
-const snapshotSwitch = computed(() => snapshotPreset.value && !flavorPlugin.value?.volumeSnapshots);
+const snapshotSwitch = computed(() => wizardSnapshotSwitch(draft));
 const canPreview = computed(() => issues.value.length === 0);
 </script>
 

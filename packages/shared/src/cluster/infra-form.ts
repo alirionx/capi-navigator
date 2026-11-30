@@ -154,6 +154,35 @@ export function infraFromValues(
   return out;
 }
 
+/**
+ * FP40-F-03: form values from a spec's `infrastructure`, the reverse of `infraFromValues`; fields
+ * the spec leaves out get their empty value, not their default.
+ */
+export function infraValuesFrom(form: InfraForm, infra: Record<string, unknown>): InfraValues {
+  return Object.fromEntries(
+    form.fields.map((f) => {
+      const v = getPath(infra, f.path);
+      if (f.kind === 'switch') return [f.path, !!v];
+      if (Array.isArray(v)) return [f.path, v.join(', ')];
+      return [f.path, (v as InfraValues[string]) ?? ''];
+    }),
+  );
+}
+
+/** FP40-F-03: the wizard's bastion draft from a spec's `infrastructure`. */
+export function bastionDraftFrom(infra: Record<string, unknown>): {
+  enabled: boolean;
+  machineSize: string;
+  allowedCidrs: string[];
+} {
+  const b = infra.bastion as { enabled?: boolean; machineSize?: string; allowedCidrs?: string[] };
+  return {
+    enabled: !!b?.enabled,
+    machineSize: b?.machineSize ?? '',
+    allowedCidrs: [...(b?.allowedCidrs ?? [])],
+  };
+}
+
 /** The spec value of a form input; undefined for empty optional values. */
 function fieldValue(f: InfraField, raw: InfraValues[string]): unknown {
   if (f.kind === 'switch') return !!raw;

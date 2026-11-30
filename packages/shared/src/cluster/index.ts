@@ -24,3 +24,4 @@ export * from './hosting.js';
 export * from './blueprint.js';
 export * from './overview.js';
 export * from './dashboard.js';
+export * from './wizard-draft.js';

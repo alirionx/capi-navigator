@@ -4,6 +4,7 @@ import { renderManifests } from '../operator-manifests.js';
 import { proxmoxPlugin } from './proxmox.js';
 import { ClusterSpecSchema, type ClusterSpecInput } from './spec.js';
 import { transform, type TransformContext } from './transform.js';
+import { wizardGaps } from './wizard-draft.js';
 
 const ctx: TransformContext = { credential: { machineSizes: DEFAULT_PROXMOX_MACHINE_SIZES } };
 
@@ -239,4 +240,15 @@ describe('Proxmox VE rules (FP31-F-06..10)', () => {
       '10.20.0.71-10.20.0.88, 10.20.0.89 overlap with the addresses of cluster proxmox/lab3; choose addresses no other cluster uses.',
     ]);
   });
+});
+
+describe('the wizard edits the snapshot specs without loss (FP40-F-03)', () => {
+  it.each([
+    ['RKE2', pve()],
+    ['RKE2 all-in-one', allInOne(pve())],
+    ['k0s', k0s(pve())],
+    ['k0s all-in-one', allInOne(k0s(pve()))],
+    ['kubeadm', kubeadm(pve())],
+    ['kubeadm all-in-one', allInOne(kubeadm(pve()))],
+  ])('%s', (_, spec) => expect(wizardGaps(spec)).toEqual([]));
 });

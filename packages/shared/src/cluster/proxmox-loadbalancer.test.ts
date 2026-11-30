@@ -13,6 +13,7 @@ import { formatIpv4, ipv4StartEndRanges, parseIpv4 } from './cidr.js';
 import { proxmoxPlugin } from './proxmox.js';
 import { ClusterSpecSchema, type ClusterSpec, type ClusterSpecInput } from './spec.js';
 import { transform, type TransformContext } from './transform.js';
+import { wizardGaps } from './wizard-draft.js';
 
 const ctx: TransformContext = { credential: { machineSizes: DEFAULT_PROXMOX_MACHINE_SIZES } };
 const now = new Date('2026-10-24T10:00:00Z');
@@ -202,4 +203,13 @@ describe('LoadBalancer Services on Proxmox VE (FP32-F-01..06)', () => {
     );
     expect(formatIpv4(parseIpv4('255.1.0.254')!)).toBe('255.1.0.254');
   });
+});
+
+describe('the wizard edits the snapshot specs without loss (FP40-F-03)', () => {
+  it.each([
+    ['RKE2', pve()],
+    ['k0s', flavor(pve(), { flavor: 'k0s', version: 'v1.35.8+k0s.1' })],
+    ['kubeadm', flavor(pve(), { flavor: 'kubeadm', version: 'v1.35.9' })],
+    ['without LoadBalancer addresses', pve(null)],
+  ])('%s', (_, spec) => expect(wizardGaps(spec)).toEqual([]));
 });

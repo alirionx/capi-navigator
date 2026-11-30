@@ -9,6 +9,7 @@ import { proxmoxPlugin } from './proxmox.js';
 import { rke2Plugin } from './rke2.js';
 import { ClusterSpecSchema, type ClusterSpecInput } from './spec.js';
 import { transform, type TransformContext } from './transform.js';
+import { wizardGaps } from './wizard-draft.js';
 
 const CA = '-----BEGIN CERTIFICATE-----\nMIIBexample\n-----END CERTIFICATE-----';
 const registry = {
@@ -295,4 +296,15 @@ describe('artifact push commands (FP29-F-12)', () => {
       ].join('\n'),
     );
   });
+});
+
+describe('the wizard edits the snapshot specs without loss (FP40-F-03)', () => {
+  it.each([
+    ['RKE2 on Proxmox VE', proxmox()],
+    ['k0s on Proxmox VE', k0s(proxmox())],
+    ['RKE2 on OpenStack', openstack()],
+    ['k0s on OpenStack', k0s(openstack())],
+    ['kubeadm on Proxmox VE', kubeadm(proxmox())],
+    ['kubeadm on OpenStack', kubeadm(openstack())],
+  ])('%s', (_, spec) => expect(wizardGaps(spec)).toEqual([]));
 });

@@ -4,6 +4,7 @@ import { ClusterSpecSchema, type ClusterSpecInput } from './spec.js';
 import { ADDON_PRESETS, VOLUME_TOPOLOGY_LABEL } from './addons.js';
 import { kubeadmInstallScript } from './kubeadm.js';
 import { transform, type TransformContext } from './transform.js';
+import { wizardGaps } from './wizard-draft.js';
 
 const ctx: TransformContext = { credential: { cloudName: 'infomaniak' } };
 
@@ -725,5 +726,85 @@ describe('kubeadm install script runs in bash (FP10-F-02)', () => {
     expect(script).toMatch(/if \[ "\$PREINSTALLED" = false \]; then\n# containerd and runc/);
     // Whatever happened, the node runs kubeadm of exactly the selected version or stops.
     expect(script).toMatch(/kubeadm version -o short.*!= "v\$\{K8S_VERSION\}"/);
+  });
+});
+
+describe('the wizard edits the snapshot specs without loss (FP40-F-03)', () => {
+  const flavor = (base: ClusterSpecInput, kubernetes: ClusterSpecInput['kubernetes']) => ({
+    ...base,
+    kubernetes,
+  });
+  const k0s = (base: ClusterSpecInput) => flavor(base, { flavor: 'k0s', version: 'v1.35.8+k0s.1' });
+  const kubeadm = (base: ClusterSpecInput) =>
+    flavor(base, { flavor: 'kubeadm', version: 'v1.35.9' });
+  const customized = (base: ClusterSpecInput): ClusterSpecInput => {
+    const spec = structuredClone({
+      ...base,
+      sshPublicKeys: ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample admin@example'],
+    });
+    spec.topology.workerPools![0]!.customization = {
+      files: [
+        { path: '/etc/motd', content: 'managed by CAPI Navigator\n', permissions: '0644' },
+        {
+          path: '/etc/app/token',
+          contentFromSecret: { name: 'app-token', key: 'token' },
+          permissions: '0600',
+        },
+      ],
+      preCommands: ['echo before'],
+      postCommands: ['echo after'],
+    };
+    return spec;
+  };
+  const rootDisks = (base: ClusterSpecInput, type: string): ClusterSpecInput => {
+    const spec = structuredClone(base);
+    spec.topology.controlPlane.rootVolumeSizeGB = 80;
+    spec.topology.workerPools![0]!.rootVolumeSizeGB = 120;
+    spec.topology.workerPools![0]!.rootVolumeType = type;
+    return spec;
+  };
+  const bastion = (base: ClusterSpecInput, value: Record<string, unknown>): ClusterSpecInput => ({
+    ...base,
+    infrastructure: {
+      ...base.infrastructure,
+      bastion: value,
+    } as ClusterSpecInput['infrastructure'],
+  });
+  const noAddons = { addons: { cloudControllerManager: false, csiDriver: false } };
+  const specs: Record<string, ClusterSpecInput> = {
+    'OpenStack standard': openstack(),
+    'OpenStack all-in-one': allInOne(openstack()),
+    'OpenStack without add-ons': openstack(noAddons),
+    'AWS standard': aws(),
+    'AWS all-in-one': allInOne(aws()),
+    'AWS without add-ons': aws(noAddons),
+    'node customization and SSH keys': customized(openstack()),
+    'OpenStack root disks': rootDisks(openstack(), 'CEPH_1_perf1'),
+    'AWS root disks': rootDisks(aws(), 'gp2'),
+    'OpenStack bastion': bastion(openstack(), {
+      enabled: true,
+      machineSize: 'a1-ram2-disk20-perf1',
+    }),
+    'AWS bastion': bastion(aws(), {
+      enabled: true,
+      allowedCidrs: ['203.0.113.7/32'],
+      machineSize: 't3.micro',
+    }),
+    'k0s OpenStack standard': k0s(openstack()),
+    'k0s OpenStack all-in-one': allInOne(k0s(openstack())),
+    'k0s AWS standard': k0s(aws()),
+    'k0s customization': customized(k0s(openstack())),
+    'kubeadm OpenStack standard': kubeadm(openstack()),
+    'kubeadm OpenStack all-in-one': allInOne(kubeadm(openstack())),
+    'kubeadm AWS standard': kubeadm(aws()),
+    'kubeadm with mirrors': flavor(openstack(), {
+      flavor: 'kubeadm',
+      version: 'v1.34.12',
+      packageRepository: 'https://mirror.example/k8s/',
+      binaryDownloads: 'https://mirror.example/github',
+    }),
+  };
+  it.each(Object.entries(specs))('%s', (_, spec) => {
+    expect(wizardGaps(spec)).toEqual([]);
   });
 });

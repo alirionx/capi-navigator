@@ -8,6 +8,7 @@ import { hostedK0sImage } from './k0s.js';
 import { proxmoxPlugin } from './proxmox.js';
 import { ClusterSpecSchema, HOSTED_ON_LABEL, type ClusterSpecInput } from './spec.js';
 import { transform, type TransformContext } from './transform.js';
+import { wizardGaps } from './wizard-draft.js';
 
 // FP-24, ADR-0034: hosted control planes with k0smotron.
 const ctx: TransformContext = {
@@ -406,6 +407,20 @@ describe('CCM and CSI presets for hosted tenants (FP24-F-07)', () => {
       expect(selector(id, 'RKE2ControlPlane', [...path])).toEqual({ [cp]: 'true' });
       expect(selector(id, 'KubeadmControlPlane', [...path])).toEqual({ [cp]: '' });
       expect(selector(id, 'K0smotronControlPlane', [...path])).toEqual({});
+    });
+  }
+});
+
+describe('the wizard edits the snapshot specs without loss (FP40-F-03)', () => {
+  for (const [name, infra] of [
+    ['OpenStack', openstack],
+    ['AWS', aws],
+    ['Proxmox VE', proxmox],
+  ] as const) {
+    it(`${name}, one and three replicas, air-gapped`, () => {
+      expect(wizardGaps(tenant(infra, 1))).toEqual([]);
+      expect(wizardGaps(tenant(infra, 3))).toEqual([]);
+      expect(wizardGaps(tenant(infra, 3, { airGapped }))).toEqual([]);
     });
   }
 });
