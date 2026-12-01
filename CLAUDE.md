@@ -59,7 +59,7 @@ Everything the app creates for workload clusters is standard upstream Cluster AP
 | FP-37 | Self-service for namespace users (optional; needs FP-36) | done (ADR-0041; live acceptance on Proxmox VE with Dex) |
 | FP-38 | Backup of the home cluster: manual download, then scheduled to S3 (optional) | done (ADR-0044 to ADR-0046; restore verified on kind; S3 schedule verified with two replicas and SeaweedFS) |
 | FP-39 | Backup of the management clusters, restored with `clusterctl move` (optional; needs FP-38) | done (ADR-0047; accepted on kind with the CAPI Operator; live restore verified on Proxmox VE with RKE2 and k0s, on OpenStack and on AWS; hosted control planes left out) |
-| FP-40 | Blueprints in the web UI: saving from the wizard, ordering with `clusters.order` (optional; needs FP-34) | in progress (ADR-0048) |
+| FP-40 | Blueprints in the web UI: saving from the wizard, ordering with `clusters.order` (optional; needs FP-34) | done (ADR-0048; live acceptance on OpenStack and Proxmox VE with a role of only `clusters.order`, pool growth on Proxmox VE) |
 | UX | UI and UX improvements (recurring; review before every minor or major release) | collecting |
 
 MVP = FP-0 to FP-5. Recommended order after that: FP-7 before FP-8.

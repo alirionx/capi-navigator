@@ -85,8 +85,10 @@ All distributions use Calico with VXLAN as CNI and run on unmodified cloud image
 - **API tokens** for technical users, so pipelines and GitOps tools call the API with their own
   role assignments.
 - **Cluster blueprints**: admins save a reviewed cluster spec with a few parameters (workers,
-  machine sizes, Kubernetes versions); clients such as a service broker create clusters from it
-  through the API, and those clusters stay bound to it ([docs/blueprints.md](docs/blueprints.md)).
+  machine sizes, Kubernetes versions), built in the wizard; people with `clusters.order` order
+  clusters from it in a short form and clients such as a service broker through the API. Those
+  clusters stay bound to it; admins change workers and sizes within its limits
+  ([docs/blueprints.md](docs/blueprints.md)).
 - **Backup** of all app data as one OpenPGP-encrypted file, downloaded or written to S3 on a
   schedule, restorable with gpg and kubectl; each management cluster as its own archive,
   restorable with `clusterctl move` without new machines or CAs ([docs/backup.md](docs/backup.md)).
