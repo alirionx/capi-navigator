@@ -257,6 +257,14 @@ export const en = {
     resourcesHint: 'All objects of this cluster in the management cluster, as live YAML.',
   },
   day2: {
+    blueprintFixed: 'fixed by the blueprint',
+    blueprintSize: 'Machine size',
+    blueprintGone:
+      'Blueprint {blueprint} no longer exists or is no longer valid, so its limits are unknown: only upgrade and reapply are possible.',
+    blueprintReplicasHint:
+      'Number of worker nodes, {min} to {max} as blueprint {blueprint} allows. Current: {current}. Maps to MachineDeployment.spec.replicas.',
+    blueprintSizeHint:
+      'One of the sizes blueprint {blueprint} offers. Current: {current}. A new size creates a new {target} and replaces the nodes one after another.',
     tab: 'Configuration',
     controlPlane: 'Control plane',
     kubernetes: 'Kubernetes',
@@ -320,6 +328,7 @@ export const en = {
       reapply: 'Reapply from spec',
       cpScale: 'Scale the control plane',
       scale: 'Scale pool {group}',
+      size: 'Machine size of {group}',
       addPool: 'Add worker pool',
       removePool: 'Remove pool {group}',
       machine: 'Size and image of {group}',
@@ -705,7 +714,7 @@ export const en = {
       'Only possible while no cluster created from it exists. Clusters keep running and remain regular Cluster API clusters.',
     chip: 'Blueprint {blueprint}',
     boundHint:
-      'Created from blueprint {blueprint} and bound to it: only admins can upgrade the Kubernetes version or reapply the spec.',
+      'Created from blueprint {blueprint} and bound to it: only admins can upgrade the Kubernetes version, reapply the spec, and change the number of workers and the machine sizes within the limits of the blueprint.',
   },
   helmRepos: {
     title: 'Helm repositories',

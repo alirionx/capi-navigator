@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
+  blueprintPoolLimits,
+  ClusterBlueprintSpecSchema,
   CONTROL_PLANE_GROUP,
   day2Fields,
   day2Request,
@@ -16,6 +18,7 @@ import {
   type LookupOption,
   type SpecChangeInput,
 } from '@capi-navigator/shared';
+import { useBlueprintsStore } from '../../stores/blueprints.js';
 import { useClustersStore } from '../../stores/clusters.js';
 import { useCredentialsStore } from '../../stores/credentials.js';
 import ChangeDialog from '../ChangeDialog.vue';
@@ -36,13 +39,38 @@ const props = defineProps<{
   namespace: string;
   name: string;
   status: ClusterStatus;
-  /** FP34-F-07: blueprint the cluster is bound to; only upgrade and reapply are offered. */
+  /**
+   * FP34-F-07: blueprint the cluster is bound to; upgrade and reapply, and (FP40-F-10) workers and
+   * machine sizes within the blueprint's limits. Shown to users with blueprints.manage only.
+   */
   blueprint?: string;
 }>();
 const emit = defineEmits<{ changed: [] }>();
 const { t } = useI18n();
 const clusters = useClustersStore();
 const credentials = useCredentialsStore();
+const blueprints = useBlueprintsStore();
+
+// ---- FP40-F-10: the limits of the blueprint as it is now ----
+const blueprintsLoaded = ref(false);
+watch(
+  () => props.blueprint,
+  (name) => {
+    if (!name) return;
+    blueprints
+      .load()
+      .catch(() => undefined)
+      .finally(() => (blueprintsLoaded.value = true));
+  },
+  { immediate: true },
+);
+const blueprintSpec = computed(() => {
+  const stored = blueprints.blueprints.find((b) => b.name === props.blueprint);
+  const parsed = stored && ClusterBlueprintSpecSchema.safeParse(stored.spec);
+  return parsed && parsed.success ? parsed.data : undefined;
+});
+const limitsOf = (pool: string) =>
+  blueprintSpec.value ? blueprintPoolLimits(blueprintSpec.value, pool) : undefined;
 
 const spec = ref<ClusterSpec | null>(null);
 const error = ref<unknown>(null);
@@ -162,6 +190,7 @@ type Mode =
   | 'reapply'
   | 'cpScale'
   | 'scale'
+  | 'size'
   | 'addPool'
   | 'removePool'
   | 'machine'
@@ -223,6 +252,9 @@ function start(m: Mode, groupId = '', g?: Group): void {
     case 'scale':
       form.value = { ...emptyForm(), replicas: (g as { replicas: number }).replicas };
       break;
+    case 'size':
+      form.value = { ...emptyForm(), group: { machineSize: g!.machineSize } };
+      break;
     case 'addPool':
       form.value = {
         ...emptyForm(),
@@ -271,7 +303,7 @@ function start(m: Mode, groupId = '', g?: Group): void {
       form.value = emptyForm();
       break;
   }
-  if (m === 'machine' || m === 'addPool') void loadLists();
+  if (m === 'machine' || m === 'addPool' || m === 'size') void loadLists();
   open.value = true;
 }
 
@@ -321,6 +353,9 @@ const change = computed<SpecChangeInput | null>(() => {
       };
     case 'removePool':
       return { type: 'removePool', pool: target.value };
+    // FP40-F-10: only the size, as the blueprint allows nothing else.
+    case 'size':
+      return { type: 'machine', group: target.value, machineSize: f.group.machineSize };
     case 'machine':
       return {
         type: 'machine',
@@ -365,8 +400,23 @@ const valid = computed(() => {
         f.replicas !== s.topology.controlPlane.replicas &&
         (f.replicas > s.topology.controlPlane.replicas || f.ack)
       );
-    case 'scale':
-      return Number.isInteger(Number(f.replicas)) && Number(f.replicas) >= 0;
+    case 'scale': {
+      const n = Number(f.replicas);
+      const limits = props.blueprint ? limitsOf(target.value)?.workers : undefined;
+      return (
+        f.replicas !== ('' as unknown) &&
+        Number.isInteger(n) &&
+        n >= (limits?.min ?? 0) &&
+        n <= (limits?.max ?? 100)
+      );
+    }
+    case 'size': {
+      const current = groups.value.find((x) => x.id === target.value)?.group.machineSize;
+      return (
+        f.group.machineSize !== current &&
+        !!limitsOf(target.value)?.sizes?.includes(f.group.machineSize)
+      );
+    }
     case 'addPool':
       return /^[a-z0-9]([-a-z0-9]{0,10}[a-z0-9])?$/.test(f.name.trim()) && !!f.group.machineSize;
     case 'removePool':
@@ -421,6 +471,9 @@ const custSummary = (g: Group) => {
 const shortImage = (id?: string) =>
   id ? (id.length > 20 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id) : t('day2.clusterImage');
 const provider = computed(() => spec.value?.infrastructure.provider);
+/** Machine sizes with the names of the credential's list where known. */
+const sizeItems = (choices: string[]) =>
+  choices.map((v) => ({ value: v, title: sizes.value.find((o) => o.value === v)?.label ?? v }));
 
 // ---- infrastructure settings (FP-33): the fields the plugin declares as changeable ----
 const infraPlugin = computed(() =>
@@ -592,6 +645,77 @@ const infraNotes = computed(() =>
           <div v-for="o in drift.objects" :key="o" class="text-body-small">{{ o }}</div>
         </v-card-text>
       </v-card>
+
+      <!-- FP40-F-10: workers and sizes within the limits of the blueprint -->
+      <template v-if="blueprint">
+        <v-alert
+          v-if="blueprintsLoaded && !blueprintSpec"
+          type="warning"
+          variant="tonal"
+          density="compact"
+          class="mb-3"
+          data-testid="day2-blueprint-gone"
+          >{{ t('day2.blueprintGone', { blueprint }) }}</v-alert
+        >
+        <v-row v-else-if="spec.topology.workerPools.length">
+          <v-col v-for="p in spec.topology.workerPools" :key="p.name" cols="12" md="6">
+            <v-card border class="fill-height" :data-testid="`day2-blueprint-pool-${p.name}`">
+              <v-card-item
+                :title="t('wizard.poolTitle', { name: p.name })"
+                :subtitle="t('day2.nodes', { n: p.replicas, running: machinesOf(p.name).length })"
+              />
+              <v-card-text>
+                <v-table density="compact" class="mb-3">
+                  <tbody>
+                    <tr>
+                      <td class="text-medium-emphasis" style="width: 10rem">
+                        {{ t('order.workers') }}
+                      </td>
+                      <td>
+                        {{ p.replicas }}
+                        <span class="text-medium-emphasis">{{
+                          limitsOf(p.name)?.workers
+                            ? `(${t('order.limits', limitsOf(p.name)!.workers!)})`
+                            : `(${t('day2.blueprintFixed')})`
+                        }}</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="text-medium-emphasis">{{ t('infra.size') }}</td>
+                      <td>
+                        {{ p.machineSize }}
+                        <span v-if="!limitsOf(p.name)?.sizes" class="text-medium-emphasis"
+                          >({{ t('day2.blueprintFixed') }})</span
+                        >
+                      </td>
+                    </tr>
+                  </tbody>
+                </v-table>
+                <div class="d-flex flex-wrap ga-2">
+                  <v-btn
+                    v-if="limitsOf(p.name)?.workers"
+                    size="small"
+                    variant="tonal"
+                    prepend-icon="mdi-arrow-expand-vertical"
+                    :data-testid="`day2-scale-${p.name}`"
+                    @click="start('scale', p.name, p)"
+                    >{{ t('changes.scale') }}</v-btn
+                  >
+                  <v-btn
+                    v-if="limitsOf(p.name)?.sizes"
+                    size="small"
+                    variant="tonal"
+                    prepend-icon="mdi-server"
+                    :data-testid="`day2-size-${p.name}`"
+                    @click="start('size', p.name, p)"
+                    >{{ t('day2.blueprintSize') }}</v-btn
+                  >
+                </div>
+              </v-card-text>
+            </v-card>
+          </v-col>
+        </v-row>
+      </template>
 
       <!-- Groups -->
       <v-row v-if="!blueprint">
@@ -772,19 +896,51 @@ const infraNotes = computed(() =>
           v-else-if="mode === 'scale'"
           v-model.number="form.replicas"
           type="number"
-          min="0"
+          :min="blueprint ? limitsOf(target)?.workers?.min : 0"
+          :max="blueprint ? limitsOf(target)?.workers?.max : undefined"
           :label="t('changes.replicas')"
+          :suffix="
+            blueprint && limitsOf(target)?.workers
+              ? t('order.limits', limitsOf(target)!.workers!)
+              : undefined
+          "
+          data-testid="day2-replicas"
         >
           <template #append-inner>
             <FieldHelp
               :text="
-                t('changes.replicasHint', {
-                  current: groups.find((x) => x.id === target)?.group.replicas ?? 0,
-                })
+                blueprint && limitsOf(target)?.workers
+                  ? t('day2.blueprintReplicasHint', {
+                      ...limitsOf(target)!.workers!,
+                      blueprint,
+                      current: groups.find((x) => x.id === target)?.group.replicas ?? 0,
+                    })
+                  : t('changes.replicasHint', {
+                      current: groups.find((x) => x.id === target)?.group.replicas ?? 0,
+                    })
               "
             />
           </template>
         </v-text-field>
+        <v-select
+          v-else-if="mode === 'size'"
+          v-model="form.group.machineSize"
+          :items="sizeItems(limitsOf(target)?.sizes ?? [])"
+          :label="t('order.size')"
+          data-testid="day2-size"
+        >
+          <template #append-inner>
+            <FieldHelp
+              :text="
+                t('day2.blueprintSizeHint', {
+                  blueprint,
+                  current: groups.find((x) => x.id === target)?.group.machineSize ?? '',
+                  target: infraPlugin?.form.machine.target ?? '',
+                })
+              "
+            />
+          </template>
+        </v-select>
         <template v-else-if="mode === 'addPool'">
           <div class="d-flex ga-3 mb-3">
             <v-text-field

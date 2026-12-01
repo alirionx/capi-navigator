@@ -102,3 +102,123 @@ describe('ClusterConfiguration: infrastructure settings (FP-33)', () => {
     w.unmount();
   });
 });
+
+describe('ClusterConfiguration: blueprint clusters (FP40-F-10)', () => {
+  const pooled = ClusterSpecSchema.parse({
+    ...spec,
+    blueprint: 'small',
+    topology: {
+      mode: 'standard',
+      controlPlane: { replicas: 1, machineSize: 'medium' },
+      workerPools: [
+        { name: 'default', replicas: 2, machineSize: 'medium' },
+        { name: 'fixed', replicas: 1, machineSize: 'medium' },
+      ],
+    },
+  });
+  const blueprint = {
+    name: 'small',
+    spec: {
+      displayName: 'Small',
+      description: '',
+      connection: 'home',
+      cluster: { ...pooled, name: 'example', blueprint: undefined },
+      addressPool: ['10.20.0.100-10.20.0.119'],
+      parameters: {
+        workerCounts: [{ pool: 'default', min: 1, max: 4 }],
+        machineSizes: [{ pool: 'default', choices: ['medium', 'large'] }],
+      },
+    },
+    parametersSchema: {},
+  };
+  let requests: { url: string; body: unknown }[];
+  let blueprints: unknown[];
+  beforeEach(() => {
+    requests = [];
+    blueprints = [blueprint];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { width: 1024, height: 768 }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        requests.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+        if (url.endsWith('/spec')) return Promise.resolve(json(pooled));
+        if (url.endsWith('/changes/preview')) return Promise.resolve(json(emptyPreview));
+        if (url === '/api/blueprints') return Promise.resolve(json(blueprints));
+        return Promise.resolve(json([]));
+      }),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const mountIt = async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const w = mount(ClusterConfiguration, {
+      props: { connection: 'home', namespace: 'default', name: 'pve', status, blueprint: 'small' },
+      global: { plugins: [pinia, createAppI18n(), createVuetify({ components })] },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    return w;
+  };
+
+  it('offers workers and sizes of the offered pools within the limits', async () => {
+    const w = await mountIt();
+    expect(w.find('[data-testid="day2-group-default"]').exists()).toBe(false);
+    const fixed = w.get('[data-testid="day2-blueprint-pool-fixed"]');
+    expect(fixed.text()).toContain('fixed by the blueprint');
+    expect(fixed.find('button').exists()).toBe(false);
+
+    await w.get('[data-testid="day2-scale-default"]').trigger('click');
+    await flushPromises();
+    const input = document.body.querySelector<HTMLInputElement>(
+      '[data-testid="day2-replicas"] input',
+    )!;
+    const previewButton = () =>
+      document.body.querySelector<HTMLButtonElement>('[data-testid="change-preview"]')!;
+    input.value = '5';
+    input.dispatchEvent(new Event('input'));
+    await flushPromises();
+    expect(previewButton().disabled).toBe(true);
+    input.value = '4';
+    input.dispatchEvent(new Event('input'));
+    await flushPromises();
+    previewButton().click();
+    await flushPromises();
+    expect(requests.filter((r) => r.url.endsWith('/changes/preview')).at(-1)!.body).toEqual({
+      change: { type: 'scale', pool: 'default', replicas: 4 },
+    });
+    w.unmount();
+  });
+
+  it('sends only the machine size, as the blueprint allows nothing else', async () => {
+    const w = await mountIt();
+    await w.get('[data-testid="day2-size-default"]').trigger('click');
+    await flushPromises();
+    const vm = w.vm as unknown as { form: { group: { machineSize: string } } };
+    vm.form.group.machineSize = 'large';
+    await flushPromises();
+    document.body.querySelector<HTMLButtonElement>('[data-testid="change-preview"]')!.click();
+    await flushPromises();
+    expect(requests.filter((r) => r.url.endsWith('/changes/preview')).at(-1)!.body).toEqual({
+      change: { type: 'machine', group: 'default', machineSize: 'large' },
+    });
+    w.unmount();
+  });
+
+  it('says so when the blueprint is gone', async () => {
+    blueprints = [];
+    const w = await mountIt();
+    expect(w.get('[data-testid="day2-blueprint-gone"]').text()).toContain('limits are unknown');
+    expect(w.find('[data-testid="day2-scale-default"]').exists()).toBe(false);
+    w.unmount();
+  });
+});
