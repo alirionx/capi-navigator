@@ -311,16 +311,16 @@ export const VERSIONS: VersionsFile = {
         "package": "containerd/containerd"
       },
       "verified": "2026-10-20",
-      "note": "containerd's compatibility table lists 2.4 for Kubernetes 1.37 and 2.3 for 1.36+; the older catalog minors run on it through CRI v1 as well. Its own runc pin is 1.5.2; ours is newer (CVE fix)."
+      "note": "containerd's compatibility table lists 2.4 for Kubernetes 1.37 and 2.3 for 1.36+; the older catalog minors run on it through CRI v1 as well. Its own runc pin is 1.5.2; ours is newer (CVE fixes)."
     },
     "runc": {
-      "version": "1.5.3",
+      "version": "1.6.0",
       "source": {
         "datasource": "github-releases",
         "package": "opencontainers/runc"
       },
-      "verified": "2026-11-25",
-      "note": "1.5.3 fixes CVE-2026-119101 (checkpoint and restore, not used by Kubernetes)."
+      "verified": "2026-12-01",
+      "note": "1.6.0 fixes CVE-2026-135844 (unbounded reads of /etc/passwd in runc init; no 1.5.z fix) and contains the fix for CVE-2026-119101 of 1.5.3; release notes list no breaking changes."
     }
   },
   "cni": {
