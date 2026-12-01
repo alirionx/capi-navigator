@@ -65,7 +65,7 @@ export const VERSIONS: VersionsFile = {
         "package": "ionos-cloud/cluster-api-provider-proxmox"
       },
       "verified": "2026-11-08",
-      "note": "API v1alpha2, contract v1beta2. v0.9.2: security and bug fixes (among them waiting for the boot disk resize and for running VM tasks); CRDs and manifests unchanged from v0.9.1 apart from the image. Verified live on 2026-11-08 (kubeadm v1.36.6: CCM, CSI and LoadBalancer). Upstream lists CAPI v1.11/v1.12; verified live with CAPI v1.14.3 (RKE2 and k0s, FP-31 spike). Skips TLS verification unless PROXMOX_INSECURE=false."
+      "note": "API v1alpha2, contract v1beta2. v0.9.2: security and bug fixes (among them waiting for the boot disk resize and for running VM tasks); CRDs and manifests unchanged from v0.9.1 apart from the image. Verified live on 2026-11-08 (kubeadm v1.36.6: CCM, CSI and LoadBalancer). Upstream lists CAPI v1.11/v1.12; verified live with CAPI v1.14.3 (RKE2 and k0s, FP-31 spike). Skips TLS verification unless PROXMOX_INSECURE=false. Known issue (2026-12-01): on Proxmox VE 9.2.31+ VMs are not deleted (CAPMOX #972, go-proxmox v0.8.2 misreads \"guest ID N is already in use\"); update to the first release with go-proxmox v0.12.0 (PR #978), see docs/proxmox.md, Troubleshooting."
     },
     "ipam-in-cluster": {
       "version": "v1.1.1",

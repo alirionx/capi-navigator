@@ -293,6 +293,16 @@ enabled=1`, then shut the VM down and start it again (a reboot inside the guest 
   contains no disk (e.g. `order=net0`); clones keep it, so the VM never boots its system. The
   wizard warns and the preview refuses such templates. Fix the template
   (`qm set <id> --boot order=virtio0`, with its boot disk) and delete the machine.
+- **A machine stays in Deleting, `VirtualMachineProvisioned: DeletionFailed`, on Proxmox VE
+  9.2.31 or newer** (scaling down, a rolling update, deleting a cluster): the CAPMOX log shows
+  `400 Parameter verification failed … guest ID N is already in use`. CAPMOX v0.9.2 asks Proxmox
+  whether the VM ID is still taken before it deletes the VM, and its go-proxmox library does not
+  understand the answer of newer Proxmox versions, so it neither stops nor deletes the VM
+  ([CAPMOX #972](https://github.com/ionos-cloud/cluster-api-provider-proxmox/issues/972), fixed in
+  go-proxmox v0.12.0, not yet in a CAPMOX release). Work-around: check that the node is drained
+  and the machine is the one being removed, then delete the VM in Proxmox (`qm stop <vmid>`,
+  `qm destroy <vmid> --purge`). CAPMOX then finds the ID free and finishes the deletion. The app
+  updates CAPMOX once a release contains the fix.
 - **A node stays in the list for a short while after it was replaced**: during the VIP move CAPI
   cannot always delete the Node object; the CCM removes it once the VM is gone.
 
