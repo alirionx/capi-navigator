@@ -8,6 +8,7 @@ import {
   Param,
   Post,
   Query,
+  Req,
   Res,
   Sse,
   type MessageEvent,
@@ -50,7 +51,7 @@ import {
 import type { Response } from 'express';
 import { interval, map, merge, type Observable } from 'rxjs';
 import { Audit, CurrentUser, Requires } from '../auth/decorators.js';
-import type { Principal } from '../auth/principal.js';
+import type { AuthenticatedRequest, Principal } from '../auth/principal.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { ManagementClusterClients } from '../connections/management-cluster-clients.js';
 import { LiveChannels } from '../kube/live-channels.js';
@@ -308,22 +309,27 @@ export class ClustersController {
     ...AUDIT,
     targetParam: 'name',
   })
-  changes(
+  async changes(
     @Param('connection') connection: string,
     @Param('namespace') namespace: string,
     @Param('name') name: string,
     @Body(new ZodValidationPipe(ChangeRequestSchema)) body: ChangeBody,
     @CurrentUser() principal: Principal,
+    @Req() req: AuthenticatedRequest,
   ): Promise<ClusterChangePreview> {
     const now = new Date();
-    return this.clusters.applyChange(
+    const opts = this.changeOptions(body.change, principal);
+    const preview = await this.clusters.applyChange(
       connection,
       namespace,
       name,
       (s) => applySpecChange(s, body.change, now),
       body.takeOver,
-      this.changeOptions(body.change, principal),
+      opts,
     );
+    // FP40-F-11: the change of a blueprint cluster names its blueprint.
+    if (opts.boundTo) req.auditMessage = `Blueprint ${opts.boundTo}`;
+    return preview;
   }
 
   /**
@@ -377,21 +383,28 @@ export class ClustersController {
   @Post(':namespace/:name/scale')
   @HttpCode(200)
   @Audit({ action: 'cluster.scale', ...AUDIT, targetParam: 'name' })
-  scale(
+  async scale(
     @Param('connection') connection: string,
     @Param('namespace') namespace: string,
     @Param('name') name: string,
     @Body(new ZodValidationPipe(ScaleRequestSchema)) body: ScaleBody,
     @CurrentUser() principal: Principal,
+    @Req() req: AuthenticatedRequest,
   ): Promise<ClusterChangePreview> {
-    return this.clusters.applyChange(
+    const opts = this.changeOptions(
+      { type: 'scale', pool: body.pool, replicas: body.replicas },
+      principal,
+    );
+    const preview = await this.clusters.applyChange(
       connection,
       namespace,
       name,
       (s) => scalePool(s, body.pool, body.replicas),
       body.takeOver,
-      this.changeOptions({ type: 'scale', pool: body.pool, replicas: body.replicas }, principal),
+      opts,
     );
+    if (opts.boundTo) req.auditMessage = `Blueprint ${opts.boundTo}`;
+    return preview;
   }
 
   @Requires('clusters.change')

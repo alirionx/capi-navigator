@@ -1,14 +1,16 @@
 # Cluster blueprints
 
 A cluster blueprint is a cluster spec that an admin has reviewed, plus a few parameters that may
-vary within limits. Clients create clusters from a blueprint through the API without composing a
-spec and without a preview per request: the blueprint is what was reviewed when it was saved
-([ADR-0035](adr/0035-clusters-from-blueprints-without-preview.md), FP-34). The first client is
-meant to be an Open Service Broker for Cloud Foundry, built as a separate project (outlook FP-35).
+vary within limits. People in the UI and clients through the API create clusters from a blueprint
+without composing a spec and without a preview per order: the blueprint is what was reviewed when
+it was saved ([ADR-0035](adr/0035-clusters-from-blueprints-without-preview.md), FP-34;
+[ADR-0048](adr/0048-blueprints-in-the-web-ui.md), FP-40). The first API client is meant to be an
+Open Service Broker for Cloud Foundry, built as a separate project (outlook FP-35).
 
 ## What a blueprint fixes
 
-A blueprint takes the spec of a cluster the app created. Everything in it is fixed:
+A blueprint takes the spec of a cluster the app created, or one built in the wizard. Everything in
+it is fixed:
 
 - the management cluster connection and the namespace,
 - the credential, the infrastructure provider and its settings (network, image, …),
@@ -123,6 +125,30 @@ while clusters created from it exist.
 
 ## Creating a cluster from a blueprint
 
+### In the UI
+
+**Create cluster** in the cluster list asks **From blueprint** or **Custom** (the wizard). Someone
+who may only order (`clusters.order`, see below) goes straight to the blueprints. The page lists
+the blueprints of the namespaces the person may order in; without any, it says which role an admin
+can assign.
+
+The order form of a blueprint asks for:
+
+- the cluster name;
+- per worker pool the number of workers within the limits and the machine size from the choices,
+  where the blueprint offers them;
+- the Kubernetes version, if the blueprint offers a list;
+- optional additional labels (`key=value`), with the same rules as through the API.
+
+Everything else is shown read-only: management cluster, namespace, infrastructure and credential,
+network, distribution, topology, control plane, add-ons and the blueprint's labels. The form checks
+the values with the same schema as the API and shows the API's messages at their fields. **Create
+cluster** applies right away, without a YAML preview: this is the one mutating action of the UI
+without one, on purpose, since the YAML would be the same for every order (ADR-0048). The detail
+view of the new cluster opens afterwards.
+
+### Through the API
+
 ```bash
 curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   https://navigator.example.com/api/blueprints/small/clusters \
@@ -131,7 +157,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/jso
        "labels": {"example.com/instance-id": "b5a3f0c2"}}'
 ```
 
-The request needs `clusters.create` in the blueprint's namespace. Additional labels follow the rules
+The request needs `clusters.order` or `clusters.create` in the blueprint's namespace. Additional labels follow the rules
 of cluster labels (nothing under `capi-navigator.io/` or `cluster.x-k8s.io/`) and cannot change the
 blueprint's labels. The answer is the cluster summary; creation continues asynchronously, like in
 the wizard. Find the cluster again by its label:
@@ -145,33 +171,56 @@ The cluster stores its spec like every other cluster, with `blueprint: small`, a
 annotation `capi-navigator.io/blueprint`. It stays a regular Cluster API cluster that works without
 the app.
 
-### Technical user for a client
+### A role that only orders
 
-A client such as a service broker uses a technical user with an API token (FP-22) and a role with
-these permissions. Limit the assignment of `clusters.create`, `clusters.delete` and
-`clusters.kubeconfig` to the connection and namespace of its blueprints. `view` cannot be limited
-(FP-19): the user can read every cluster and blueprint of the app, but change none outside its
-scope.
+`clusters.order` allows creating clusters from blueprints and nothing else: not the wizard, not
+`POST …/clusters`, not the cloud lookups. Operator and admin hold it; for people or technical users
+who should only order, create a custom role (Roles page) and assign it limited to the connection
+and namespace of the blueprints:
 
 | Permission            | For                                                      |
 | --------------------- | -------------------------------------------------------- |
 | `view`                | Read blueprints, the cluster list and the cluster status |
-| `clusters.create`     | Create clusters from blueprints                          |
+| `clusters.order`      | Create clusters from blueprints                          |
 | `clusters.delete`     | Delete them again (with cleanup in the workload cluster) |
 | `clusters.kubeconfig` | Hand out the admin kubeconfig (audited)                  |
 
+`view` cannot be limited (FP-19): such a user can read every cluster and blueprint of the app, but
+change none outside its scope. Who saves a blueprint decides what this role can create.
+
+### Technical user for a client
+
+A client such as a service broker uses a technical user with an API token (FP-22) and the role
+above. Use `clusters.order`, not `clusters.create`: the broker then cannot create clusters
+outside its blueprints. Tokens of roles with `clusters.create` keep working, so moving a broker to
+`clusters.order` needs no change in the broker.
+
 ## Bound clusters
 
-A cluster created from a blueprint stays bound to it. The backend refuses scaling, labels, pools,
-machine changes, infrastructure settings, the bastion and add-on assignment by label with `409`.
-Only users with `blueprints.manage` can upgrade its Kubernetes version or reapply its spec (for
-example after an app update), with the usual preview; the workers follow an upgrade automatically.
+A cluster created from a blueprint stays bound to it. In self-service it cannot be changed: the
+backend refuses scaling, labels, pools, machine changes, infrastructure settings, the bastion and
+add-on assignment by label with `409`. Users with `blueprints.manage` (and `clusters.change`) can,
+with the usual preview:
+
+- upgrade its Kubernetes version or reapply its spec (for example after an app update); the
+  workers follow an upgrade automatically. The upgrade is not limited to the blueprint's list of
+  versions, so a cluster can get patch releases while its blueprint lags behind;
+- change the number of workers and the machine size of the pools the blueprint offers as
+  parameters, within the limits and choices of the blueprint **as it is now** (FP40-F-10). Values
+  outside answer `400` with the limits; a new size creates new templates and replaces the nodes
+  one after another. The detail view offers these in the **Configuration** tab. If the blueprint
+  was deleted, its limits are unknown and only upgrade and reapply remain.
+
+On Proxmox VE more workers take further free addresses from the blueprint's address pool; the
+cluster keeps its addresses when scaled down. Such changes run one after another with the orders
+of the management cluster; an exhausted pool refuses the change with `409`.
+
 Deleting, the kubeconfig, the dashboard and the node shell work as for every cluster.
 
-## Not in the first version
+## Not included
 
 - No blueprint versions: changes do not reach existing clusters, and there is no update of a
   cluster to a newer state of its blueprint.
-- No changes of parameters after creation (no broker updates).
+- No changes of parameters by the client after creation (no broker updates); only admins change
+  workers and sizes within the limits.
 - No limit on the number of clusters per blueprint; capacity stays with the admins.
-- No creation from a blueprint in the UI; the wizard stays the way to create clusters by hand.

@@ -1313,7 +1313,9 @@ describe('clusters API (FP5-F-05, FP5-F-08, FP5-F-18)', () => {
     expect(k8s.applied.filter((a) => !a.dryRun)).toEqual([
       { kinds: ['Cluster', 'MachineDeployment'], dryRun: false },
     ]);
-    expect(fake.auditEvents.map((e) => e.spec.action)).toContain('cluster.change.scale');
+    expect(
+      fake.auditEvents.find((e) => e.spec.action === 'cluster.change.scale')?.spec,
+    ).toMatchObject({ outcome: 'success', message: 'Blueprint small', target: { name: 'demo' } });
 
     // Without its blueprint the limits are unknown.
     fake.blueprints.delete('small');

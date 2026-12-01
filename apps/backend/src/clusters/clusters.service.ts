@@ -114,6 +114,8 @@ export interface ChangeOptions {
    * the worker count and machine size within the blueprint's limits, refused otherwise.
    */
   blueprintChange?: SpecChange;
+  /** Set by the change: the blueprint of the changed cluster, for its audit event (FP40-F-11). */
+  boundTo?: string;
 }
 import {
   CLUSTER_NAME_LABEL,
@@ -686,6 +688,7 @@ export class ClustersService {
     // FP34-F-07: blueprint clusters stay bound; the workers following an upgrade are part of it.
     // FP40-F-10: admins change worker counts and machine sizes within the blueprint's limits.
     let blueprint: ClusterBlueprintSpec | undefined;
+    if (current.blueprint) opts.boundTo = current.blueprint;
     if (current.blueprint && !opts.finishUpgrade && !opts.blueprintMaintenance) {
       if (!opts.blueprintChange) {
         throw new ConflictException({

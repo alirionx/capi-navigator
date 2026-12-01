@@ -315,6 +315,20 @@ describe('cluster blueprints over HTTP (FP-34)', () => {
     // Managing blueprints stays with blueprints.manage.
     await send('post', '/api/blueprints/preview', orderer, blueprint()).expect(403);
     expect(created).toHaveLength(1);
+
+    // Existing roles with clusters.create (e.g. a broker's token) keep ordering.
+    await send('post', '/api/roles', admin, {
+      name: 'creator',
+      displayName: 'Creates clusters',
+      permissions: ['clusters.create'],
+    }).expect(201);
+    const creator = await createUser('osb-creator', [
+      { role: 'creator', connections: ['home'], namespaces: ['osb'] },
+    ]);
+    await send('post', '/api/blueprints/small/clusters', creator, { name: 'by-create' }).expect(
+      201,
+    );
+    expect(created).toHaveLength(2);
   });
 
   it('replaces the blueprint as a whole (FP34-F-08)', async () => {
