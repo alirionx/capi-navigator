@@ -2,6 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import {
   ClusterSpecSchema,
+  DEFAULT_PROXMOX_MACHINE_SIZES,
   transform,
   type Credential,
   type OperatorState,
@@ -28,6 +29,7 @@ import { StoreModule } from '../store/store.module.js';
 import { StoreService } from '../store/store.service.js';
 import { createFakeStore } from '../testing/fake-store.js';
 import { ClustersModule } from './clusters.module.js';
+import { ClustersService } from './clusters.service.js';
 import { namespaceWatchPaths, onlyManagedByApp, presetUpToDate } from './clusters.service.js';
 import { toEvents, toStatus, toSummary, type K8sObj } from './status.js';
 
@@ -1234,6 +1236,211 @@ describe('clusters API (FP5-F-05, FP5-F-08, FP5-F-18)', () => {
     await post('changes/preview', adminCookie, upgrade).expect(200);
     await post('changes/preview', adminCookie, { change: { type: 'reapply' } }).expect(200);
 
+    k8s.live.clear();
+    k8s.storedSpec = undefined;
+    k8s.existingCluster = false;
+  });
+
+  it('lets admins change workers and sizes of blueprint clusters within the limits (FP40-F-10)', async () => {
+    const spec = ClusterSpecSchema.parse({
+      ...OS_SPEC,
+      blueprint: 'small',
+      addons: { cloudControllerManager: false, csiDriver: false },
+    });
+    k8s.existingCluster = true;
+    k8s.storedSpec = JSON.stringify(spec);
+    for (const o of transform(spec, { credential: { cloudName: 'infomaniak' } })) {
+      k8s.live.set(`${o.kind}/${o.metadata.name}`, o);
+    }
+    fake.blueprints.set('small', {
+      apiVersion: 'navigator.capi-navigator.io/v1alpha1',
+      kind: 'ClusterBlueprint',
+      metadata: { name: 'small' },
+      spec: {
+        displayName: 'Small',
+        description: '',
+        connection: 'home',
+        cluster: { ...OS_SPEC, name: 'example' },
+        parameters: {
+          workerCounts: [{ pool: 'default', min: 1, max: 4 }],
+          machineSizes: [
+            { pool: 'default', choices: ['a4-ram8-disk50-perf1', 'a8-ram16-disk50-perf1'] },
+          ],
+        },
+      },
+    } as never);
+    const base = '/api/connections/home/clusters/team-a/demo';
+    const post = (path: string, cookie: string, body: object) =>
+      http().post(`${base}/${path}`).set(CSRF).set('Cookie', cookie).send(body);
+    const scale = (replicas: number) => ({ change: { type: 'scale', pool: 'default', replicas } });
+
+    // Operators keep the cluster as ordered (no blueprints.manage).
+    const refused = await post('changes/preview', operatorCookie, scale(3)).expect(409);
+    expect(refused.body.hint).toMatch(/within the limits of the blueprint/);
+
+    const preview = await post('changes/preview', adminCookie, scale(3)).expect(200);
+    expect(preview.body.diffs).toContainEqual(
+      expect.objectContaining({ kind: 'MachineDeployment', name: 'demo-default' }),
+    );
+    await post('scale/preview', adminCookie, { pool: 'default', replicas: 4 }).expect(200);
+    const outside = await post('changes/preview', adminCookie, scale(5)).expect(400);
+    expect(outside.body.message).toBe('Pool default takes 1 to 4 workers (blueprint small)');
+    await post('scale/preview', adminCookie, { pool: 'default', replicas: 0 }).expect(400);
+
+    // A new size within the choices rotates the template (hard rule 5).
+    const size = await post('changes/preview', adminCookie, {
+      change: { type: 'machine', group: 'default', machineSize: 'a8-ram16-disk50-perf1' },
+    }).expect(200);
+    expect(
+      size.body.diffs.some(
+        (d: { kind: string; change: string }) =>
+          d.kind === 'OpenStackMachineTemplate' && d.change === 'create',
+      ),
+    ).toBe(true);
+    for (const change of [
+      { type: 'machine', group: 'default', machineSize: 'a16-ram32' },
+      { type: 'machine', group: 'control-plane', machineSize: 'a8-ram16-disk50-perf1' },
+      { type: 'machine', group: 'default', rootVolumeSizeGB: 80 },
+      { type: 'scaleControlPlane', replicas: 3 },
+    ]) {
+      await post('changes/preview', adminCookie, { change }).expect((res) =>
+        expect([400, 409], JSON.stringify(change)).toContain(res.status),
+      );
+    }
+
+    k8s.applied = [];
+    await post('changes', adminCookie, scale(3)).expect(200);
+    expect(k8s.applied.filter((a) => !a.dryRun)).toEqual([
+      { kinds: ['Cluster', 'MachineDeployment'], dryRun: false },
+    ]);
+    expect(fake.auditEvents.map((e) => e.spec.action)).toContain('cluster.change.scale');
+
+    // Without its blueprint the limits are unknown.
+    fake.blueprints.delete('small');
+    const gone = await post('changes/preview', adminCookie, scale(2)).expect(409);
+    expect(gone.body.message).toMatch(/no longer exists/);
+
+    k8s.live.clear();
+    k8s.storedSpec = undefined;
+    k8s.existingCluster = false;
+  });
+
+  it('runs orders and blueprint changes of a connection one after another (FP34-F-14, FP40-F-10)', async () => {
+    const service = app.get(ClustersService);
+    const steps: string[] = [];
+    let release!: () => void;
+    const first = service.serialize('home', async () => {
+      steps.push('order start');
+      await new Promise<void>((r) => (release = r));
+      steps.push('order end');
+      throw new Error('order failed');
+    });
+    const second = service.serialize('home', async () => steps.push('change'));
+    const other = service.serialize('aws', async () => steps.push('other connection'));
+    await other;
+    expect(steps).toEqual(['order start', 'other connection']);
+    release();
+    await expect(first).rejects.toThrow('order failed');
+    await second;
+    // A failed order does not stop the queue.
+    expect(steps).toEqual(['order start', 'other connection', 'order end', 'change']);
+  });
+
+  it('takes further addresses of the blueprint pool when an admin adds workers (FP40-F-10)', async () => {
+    const machineSizes = DEFAULT_PROXMOX_MACHINE_SIZES;
+    credential = {
+      name: 'pve',
+      provider: 'proxmox',
+      allowedNamespaces: ['team-a'],
+      summary: { machineSizes },
+      identity: { apiVersion: 'x', kind: 'Secret', name: 'pve' },
+      secret: { name: 'pve', namespace: 'capmox-system' },
+      lastTest: { ok: true, testedAt: 'x', checks: [] },
+    } as unknown as Credential;
+    const cluster = {
+      name: 'example',
+      namespace: 'team-a',
+      kubernetes: { version: 'v1.35.9+rke2r1' },
+      topology: {
+        mode: 'standard',
+        controlPlane: { replicas: 1, machineSize: 'medium' },
+        workerPools: [{ name: 'default', replicas: 2, machineSize: 'medium' }],
+      },
+      addons: { cloudControllerManager: false, csiDriver: false },
+      infrastructure: {
+        provider: 'proxmox',
+        credentialRef: 'pve',
+        sourceNode: 'homeserver',
+        image: '7112',
+        storage: 'local-zfs',
+        bootDisk: 'virtio0',
+        network: {
+          nodeCidr: '10.20.0.0/24',
+          gateway: '10.20.0.1',
+          addresses: ['10.20.0.71-10.20.0.88'],
+        },
+        apiEndpoint: '10.20.0.89',
+      },
+    };
+    // As ordered: API .100, nodes .101-.104 (1 + 2 workers + 1 for rollouts).
+    const spec = ClusterSpecSchema.parse({
+      ...cluster,
+      name: 'demo',
+      blueprint: 'pooled',
+      infrastructure: {
+        ...cluster.infrastructure,
+        apiEndpoint: '10.20.0.100',
+        network: { ...cluster.infrastructure.network, addresses: ['10.20.0.101-10.20.0.104'] },
+      },
+    });
+    k8s.existingCluster = true;
+    k8s.storedSpec = JSON.stringify(spec);
+    for (const o of transform(spec, { credential: { machineSizes } })) {
+      k8s.live.set(`${o.kind}/${o.metadata.name}`, o);
+    }
+    fake.blueprints.set('pooled', {
+      apiVersion: 'navigator.capi-navigator.io/v1alpha1',
+      kind: 'ClusterBlueprint',
+      metadata: { name: 'pooled' },
+      spec: {
+        displayName: 'Pooled',
+        description: '',
+        connection: 'home',
+        cluster,
+        addressPool: ['10.20.0.100-10.20.0.109'],
+        parameters: { workerCounts: [{ pool: 'default', min: 1, max: 8 }], machineSizes: [] },
+      },
+    } as never);
+    const service = app.get(ClustersService);
+    // The cluster itself and another one (.105-.106) use addresses of the pool.
+    const used = vi
+      .spyOn(service, 'usedAddresses')
+      .mockResolvedValue(['10.20.0.100-10.20.0.104', '10.20.0.105-10.20.0.106']);
+    const url = '/api/connections/home/clusters/team-a/demo/changes';
+    const post = (path: string, replicas: number) =>
+      http()
+        .post(path)
+        .set(CSRF)
+        .set('Cookie', adminCookie)
+        .send({ change: { type: 'scale', pool: 'default', replicas } });
+
+    // Four workers need two more node addresses: the free .107-.108.
+    const preview = await post(`${url}/preview`, 4).expect(200);
+    expect(used).toHaveBeenCalledWith('home', 'proxmox', 'pve');
+    const pc = preview.body.diffs.find((d: { kind: string }) => d.kind === 'ProxmoxCluster');
+    expect(pc?.after).toMatch(
+      /- 10\.20\.0\.101-10\.20\.0\.104\n\s+- 10\.20\.0\.107-10\.20\.0\.108/,
+    );
+    // Scaling down keeps the addresses.
+    const down = await post(`${url}/preview`, 1).expect(200);
+    expect(down.body.diffs.map((d: { kind: string }) => d.kind)).not.toContain('ProxmoxCluster');
+    // Six workers need four more; only three are free.
+    const full = await post(`${url}/preview`, 6).expect(409);
+    expect(full.body.message).toMatch(/has 3 free address\(es\); the cluster needs 4 more/);
+    expect(full.body.hint).toMatch(/Free addresses in the address pool/);
+
+    used.mockRestore();
+    fake.blueprints.delete('pooled');
     k8s.live.clear();
     k8s.storedSpec = undefined;
     k8s.existingCluster = false;

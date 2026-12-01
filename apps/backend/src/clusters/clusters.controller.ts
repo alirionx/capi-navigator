@@ -289,7 +289,7 @@ export class ClustersController {
       namespace,
       name,
       (s) => applySpecChange(s, body.change, now),
-      this.changeOptions(body.change.type, principal),
+      this.changeOptions(body.change, principal),
     );
   }
 
@@ -322,18 +322,22 @@ export class ClustersController {
       name,
       (s) => applySpecChange(s, body.change, now),
       body.takeOver,
-      this.changeOptions(body.change.type, principal),
+      this.changeOptions(body.change, principal),
     );
   }
 
-  /** FP34-F-07: admins with blueprints.manage may upgrade or reapply blueprint clusters. */
-  private changeOptions(type: ChangeBody['change']['type'], principal: Principal): ChangeOptions {
+  /**
+   * FP34-F-07: admins with blueprints.manage may upgrade or reapply blueprint clusters; FP40-F-10:
+   * and change worker counts and machine sizes within the blueprint's limits.
+   */
+  private changeOptions(change: ChangeBody['change'], principal: Principal): ChangeOptions {
+    const { type } = change;
+    const manages = allows(principal.bindings, this.store.rolePermissions, 'blueprints.manage');
     return {
       upgrade: type === 'upgrade',
       all: type === 'reapply',
-      blueprintMaintenance:
-        (type === 'upgrade' || type === 'reapply') &&
-        allows(principal.bindings, this.store.rolePermissions, 'blueprints.manage'),
+      blueprintMaintenance: (type === 'upgrade' || type === 'reapply') && manages,
+      ...(manages && (type === 'scale' || type === 'machine') ? { blueprintChange: change } : {}),
     };
   }
 
@@ -352,9 +356,14 @@ export class ClustersController {
     @Param('namespace') namespace: string,
     @Param('name') name: string,
     @Body(new ZodValidationPipe(ScaleRequestSchema)) body: ScaleBody,
+    @CurrentUser() principal: Principal,
   ): Promise<ClusterChangePreview> {
-    return this.clusters.changePreview(connection, namespace, name, (s) =>
-      scalePool(s, body.pool, body.replicas),
+    return this.clusters.changePreview(
+      connection,
+      namespace,
+      name,
+      (s) => scalePool(s, body.pool, body.replicas),
+      this.changeOptions({ type: 'scale', pool: body.pool, replicas: body.replicas }, principal),
     );
   }
 
@@ -373,6 +382,7 @@ export class ClustersController {
     @Param('namespace') namespace: string,
     @Param('name') name: string,
     @Body(new ZodValidationPipe(ScaleRequestSchema)) body: ScaleBody,
+    @CurrentUser() principal: Principal,
   ): Promise<ClusterChangePreview> {
     return this.clusters.applyChange(
       connection,
@@ -380,6 +390,7 @@ export class ClustersController {
       name,
       (s) => scalePool(s, body.pool, body.replicas),
       body.takeOver,
+      this.changeOptions({ type: 'scale', pool: body.pool, replicas: body.replicas }, principal),
     );
   }
 

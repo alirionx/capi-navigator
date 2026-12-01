@@ -28,7 +28,12 @@ import {
   type Drift,
   type ObjectDiff,
   FLAVOR_PLUGINS,
+  blueprintChangeVerdict,
   buildCalicoResourceSet,
+  ClusterBlueprintSpecSchema,
+  growFromPool,
+  type ClusterBlueprintSpec,
+  type SpecChange,
   buildManifestAddonResourceSet,
   CALICO_MANIFEST,
   manifestAddonsFor,
@@ -104,6 +109,11 @@ export interface ChangeOptions {
    * cluster created from a blueprint is refused.
    */
   blueprintMaintenance?: boolean;
+  /**
+   * FP40-F-10: the change of a blueprint cluster by a user with `blueprints.manage`; allowed for
+   * the worker count and machine size within the blueprint's limits, refused otherwise.
+   */
+  blueprintChange?: SpecChange;
 }
 import {
   CLUSTER_NAME_LABEL,
@@ -197,6 +207,16 @@ export class ClustersService {
     private readonly operator: OperatorService,
     private readonly store: StoreService,
   ) {}
+
+  /** Last order or blueprint change per connection (`serialize`). */
+  private readonly queues = new Map<string, Promise<unknown>>();
+
+  /** FP40-F-10: a blueprint as it is now; undefined if deleted or no longer valid. */
+  private blueprintSpec(name: string): ClusterBlueprintSpec | undefined {
+    const stored = this.store.blueprintCache.get(name);
+    const parsed = stored && ClusterBlueprintSpecSchema.safeParse(stored.spec);
+    return parsed && parsed.success ? parsed.data : undefined;
+  }
 
   /** FP5-F-08 and hard rule 6: generated YAML, dry run errors, blockers. */
   async preview(
@@ -600,6 +620,34 @@ export class ClustersService {
     takeOver: boolean,
     opts: ChangeOptions = {},
   ): Promise<ClusterChangePreview> {
+    // FP40-F-10: may take addresses of a blueprint's pool, so one after another with the orders.
+    if (opts.blueprintChange) {
+      return this.serialize(connection, () =>
+        this.applyChangeNow(connection, namespace, name, mutate, takeOver, opts),
+      );
+    }
+    return this.applyChangeNow(connection, namespace, name, mutate, takeOver, opts);
+  }
+
+  /**
+   * FP34-F-14, FP40-F-10: orders and changes of blueprint clusters of a connection run one after
+   * another, so two never take the same addresses or network of a pool.
+   */
+  serialize<T>(connection: string, fn: () => Promise<T>): Promise<T> {
+    const previous = this.queues.get(connection) ?? Promise.resolve();
+    const run = previous.catch(() => undefined).then(fn);
+    this.queues.set(connection, run);
+    return run;
+  }
+
+  private async applyChangeNow(
+    connection: string,
+    namespace: string,
+    name: string,
+    mutate: (spec: ClusterSpec) => ClusterSpec,
+    takeOver: boolean,
+    opts: ChangeOptions,
+  ): Promise<ClusterChangePreview> {
     const { preview, changed, removed, kc } = await this.changePlan(
       connection,
       namespace,
@@ -636,12 +684,27 @@ export class ClustersService {
   ) {
     const current = await this.storedSpec(connection, namespace, name);
     // FP34-F-07: blueprint clusters stay bound; the workers following an upgrade are part of it.
+    // FP40-F-10: admins change worker counts and machine sizes within the blueprint's limits.
+    let blueprint: ClusterBlueprintSpec | undefined;
     if (current.blueprint && !opts.finishUpgrade && !opts.blueprintMaintenance) {
-      throw new ConflictException({
-        statusCode: 409,
-        message: `Cluster ${namespace}/${name} was created from blueprint ${current.blueprint} and stays bound to it`,
-        hint: 'Only a Kubernetes upgrade (or reapply) by an admin with blueprints.manage is possible. For other changes create a new cluster from the blueprint.',
-      });
+      if (!opts.blueprintChange) {
+        throw new ConflictException({
+          statusCode: 409,
+          message: `Cluster ${namespace}/${name} was created from blueprint ${current.blueprint} and stays bound to it`,
+          hint: 'An admin with blueprints.manage can change the number of workers and the machine sizes within the limits of the blueprint, and upgrade or reapply the cluster. For other changes create a new cluster from the blueprint.',
+        });
+      }
+      blueprint = this.blueprintSpec(current.blueprint);
+      const verdict = blueprintChangeVerdict(
+        `${namespace}/${name}`,
+        current.blueprint,
+        blueprint,
+        opts.blueprintChange,
+      );
+      if (!verdict.allowed) {
+        const body = { statusCode: verdict.status, message: verdict.message, hint: verdict.hint };
+        throw verdict.status === 400 ? new BadRequestException(body) : new ConflictException(body);
+      }
     }
     let next: ClusterSpec;
     try {
@@ -656,6 +719,23 @@ export class ClustersService {
         });
       }
       throw err;
+    }
+    // FP40-F-10: more nodes may need further addresses of the blueprint's pool (Proxmox VE).
+    const infra = next.infrastructure;
+    if (blueprint?.addressPool && INFRA_PLUGINS[infra.provider].addressPool?.grow) {
+      const grown = growFromPool(
+        blueprint,
+        next,
+        await this.usedAddresses(connection, infra.provider, infra.credentialRef),
+      );
+      if (typeof grown === 'string') {
+        throw new ConflictException({
+          statusCode: 409,
+          message: grown,
+          hint: INFRA_PLUGINS[infra.provider].addressPool?.exhaustedHint,
+        });
+      }
+      next = grown;
     }
     // ADR-0025: only what the change itself touches; older generated objects stay as they are.
     const plan = await this.plan(connection, next, false, opts.all ? undefined : current);

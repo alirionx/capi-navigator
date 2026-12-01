@@ -84,6 +84,8 @@ describe('cluster blueprints over HTTP (FP-34)', () => {
     }),
     list: vi.fn(async () => existing),
     usedAddresses: vi.fn(async () => used),
+    // One after another like ClustersService.serialize; this test sends no parallel orders.
+    serialize: <T>(_connection: string, fn: () => Promise<T>) => fn(),
   };
   const http = () => request(app.getHttpServer());
   const cookieFrom = (res: request.Response) =>

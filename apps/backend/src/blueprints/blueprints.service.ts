@@ -37,9 +37,6 @@ const fieldErrorsOf = (error: z.ZodError): Record<string, string[]> => {
  */
 @Injectable()
 export class BlueprintsService {
-  /** Last order per connection; orders run one after another (FP34-F-14). */
-  private readonly orders = new Map<string, Promise<unknown>>();
-
   constructor(
     private readonly store: StoreService,
     private readonly clusterService: ClustersService,
@@ -131,31 +128,25 @@ export class BlueprintsService {
   async createCluster(name: string, req: BlueprintClusterRequest): Promise<ClusterSummary> {
     const bp = this.spec(name);
     // FP34-F-14, FP34-F-15: one order per connection at a time, so two orders never get the same
-    // addresses or network.
-    const previous = this.orders.get(bp.connection) ?? Promise.resolve();
-    const run = previous
-      .catch(() => undefined)
-      .then(async () => {
-        const spec = await this.toSpec(name, bp, req);
-        if (!spec.success) {
-          const pool = spec.error.issues.find((i) => i.path[0] === 'addressPool');
-          if (pool) {
-            const hint =
-              INFRA_PLUGINS[bp.cluster.infrastructure.provider].addressPool?.exhaustedHint;
-            throw new ConflictException({ message: pool.message, hint });
-          }
-          // FP40-F-08: by field, so the order form shows the messages where they belong.
-          throw new BadRequestException({
-            message: 'The request does not fit the blueprint',
-            hint: 'Correct the marked fields.',
-            details: issuesOf(spec.error),
-            fieldErrors: fieldErrorsOf(spec.error),
-          });
+    // addresses or network; changes of blueprint clusters wait in the same queue (FP40-F-10).
+    return this.clusterService.serialize(bp.connection, async () => {
+      const spec = await this.toSpec(name, bp, req);
+      if (!spec.success) {
+        const pool = spec.error.issues.find((i) => i.path[0] === 'addressPool');
+        if (pool) {
+          const hint = INFRA_PLUGINS[bp.cluster.infrastructure.provider].addressPool?.exhaustedHint;
+          throw new ConflictException({ message: pool.message, hint });
         }
-        return this.clusterService.create(bp.connection, spec.data, false);
-      });
-    this.orders.set(bp.connection, run);
-    return run;
+        // FP40-F-08: by field, so the order form shows the messages where they belong.
+        throw new BadRequestException({
+          message: 'The request does not fit the blueprint',
+          hint: 'Correct the marked fields.',
+          details: issuesOf(spec.error),
+          fieldErrors: fieldErrorsOf(spec.error),
+        });
+      }
+      return this.clusterService.create(bp.connection, spec.data, false);
+    });
   }
 
   /** The cluster spec of an order, with a free part of the pool if the blueprint has one. */

@@ -1998,7 +1998,7 @@ export const en = {
     helmRepositories_manage: 'Manage Helm repositories.',
     managementNodes_shell: 'Open a root shell on management cluster nodes.',
     blueprints_manage:
-      'Manage cluster blueprints and upgrade the Kubernetes version of clusters created from them.',
+      'Manage cluster blueprints; upgrade clusters created from them and change their workers and machine sizes within the limits.',
     users_manage: 'Manage users, roles and role assignments (effectively admin).',
     backup_manage:
       'Set the backup keys and download backups of all app data, including credentials (effectively admin).',

@@ -364,7 +364,10 @@ provider's infrastructure clusters in the management cluster and, on OpenStack, 
 of the project (ADR-0038); orders of a connection run one after another. The permission guard takes connection and namespace of `clusters.order` or
 `clusters.create` (FP40-F-06) from the blueprint. The transformation writes `blueprint` as annotation on the `Cluster`, so every later
 apply keeps it; the change pipeline refuses changes of such clusters except upgrade and reapply by
-`blueprints.manage`. Details: [blueprints.md](blueprints.md).
+`blueprints.manage`, and worker counts and machine sizes within the blueprint's limits by
+`blueprints.manage` (FP40-F-10, `blueprintChangeVerdict`). More workers on Proxmox VE take further
+free addresses of the pool (the plugin's `addressPool.grow`); such changes wait in the same queue
+per connection as orders (`ClustersService.serialize`). Details: [blueprints.md](blueprints.md).
 
 ### Backup of the home cluster
 
