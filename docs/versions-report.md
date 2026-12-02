@@ -1,6 +1,6 @@
 # Version report
 
-Generated on 2026-12-01 by `pnpm versions:report` (Renovate 44.133.0, lookups only). How to update a version: [maintenance.md](maintenance.md).
+Generated on 2026-12-02 by `pnpm versions:report` (Renovate 44.133.0, lookups only). How to update a version: [maintenance.md](maintenance.md).
 
 **48 app versions** in [versions.yaml](../versions.yaml): 1 with a newer version (0 major, 1 minor, 0 patch).
 
@@ -52,24 +52,24 @@ npm packages are not part of this report: run `pnpm outdated -r`.
 
 ### Add-on preset charts
 
-| Entry                                        | Current | Newest | Update     | Change in                                                    |
-| -------------------------------------------- | ------- | ------ | ---------- | ------------------------------------------------------------ |
-| addonPresets.openstack-ccm                   | 2.37.1  | –      | up to date | versions.yaml → addonPresets.openstack-ccm                   |
-| addonPresets.openstack-csi                   | 2.37.1  | –      | up to date | versions.yaml → addonPresets.openstack-csi                   |
-| addonPresets.aws-ccm                         | 0.0.12  | –      | up to date | versions.yaml → addonPresets.aws-ccm                         |
-| addonPresets.aws-csi                         | 2.68.1  | –      | up to date | versions.yaml → addonPresets.aws-csi                         |
-| addonPresets.proxmox-ccm                     | 0.2.32  | –      | up to date | versions.yaml → addonPresets.proxmox-ccm                     |
-| addonPresets.proxmox-csi                     | 0.5.12  | –      | up to date | versions.yaml → addonPresets.proxmox-csi                     |
-| addonPresets.proxmox-kube-vip                | 0.11.2  | –      | up to date | versions.yaml → addonPresets.proxmox-kube-vip                |
-| addonPresets.proxmox-kube-vip-cloud-provider | 0.2.11  | –      | up to date | versions.yaml → addonPresets.proxmox-kube-vip-cloud-provider |
-| addonPresets.kured                           | 6.1.0   | –      | up to date | versions.yaml → addonPresets.kured                           |
+| Entry                                        | Current | Newest | Update                                                       | Change in                                                    |
+| -------------------------------------------- | ------- | ------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
+| addonPresets.openstack-ccm                   | 2.37.1  | –      | up to date                                                   | versions.yaml → addonPresets.openstack-ccm                   |
+| addonPresets.openstack-csi                   | 2.37.1  | –      | up to date                                                   | versions.yaml → addonPresets.openstack-csi                   |
+| addonPresets.aws-ccm                         | 0.0.12  | –      | up to date                                                   | versions.yaml → addonPresets.aws-ccm                         |
+| addonPresets.aws-csi                         | 2.68.1  | 2.69.0 | **minor** (released today; wait for the minimum release age) | versions.yaml → addonPresets.aws-csi                         |
+| addonPresets.proxmox-ccm                     | 0.2.32  | –      | up to date                                                   | versions.yaml → addonPresets.proxmox-ccm                     |
+| addonPresets.proxmox-csi                     | 0.5.12  | –      | up to date                                                   | versions.yaml → addonPresets.proxmox-csi                     |
+| addonPresets.proxmox-kube-vip                | 0.11.2  | –      | up to date                                                   | versions.yaml → addonPresets.proxmox-kube-vip                |
+| addonPresets.proxmox-kube-vip-cloud-provider | 0.2.11  | –      | up to date                                                   | versions.yaml → addonPresets.proxmox-kube-vip-cloud-provider |
+| addonPresets.kured                           | 6.1.0   | –      | up to date                                                   | versions.yaml → addonPresets.kured                           |
 
 ### kubeadm node runtime
 
 | Entry                     | Current | Newest | Update     | Change in                                 |
 | ------------------------- | ------- | ------ | ---------- | ----------------------------------------- |
 | kubeadmRuntime.containerd | 2.4.2   | –      | up to date | versions.yaml → kubeadmRuntime.containerd |
-| kubeadmRuntime.runc       | 1.5.3   | 1.6.0  | **minor**  | versions.yaml → kubeadmRuntime.runc       |
+| kubeadmRuntime.runc       | 1.6.0   | –      | up to date | versions.yaml → kubeadmRuntime.runc       |
 
 ### CNI
 
