@@ -610,7 +610,7 @@ Note from the FP-5 live tests: CAPO does not remove load balancers, floating IPs
 - [x] A downgrade or a jump of two minor versions is rejected in the form.
 - [x] A replica change made with `kubectl` shows up as drift.
 - [x] A viewer sees the YAML but no edit forms.
-- [ ] Changing the SSH keys of a cluster shows the replaced nodes in the preview; after the rollout a new key logs in on every node and a removed key no longer does (FP7-F-21).
+- [x] Changing the SSH keys of a cluster shows the replaced nodes in the preview; after the rollout a new key logs in on every node and a removed key no longer does (FP7-F-21). Verified live on OpenStack (Infomaniak) with RKE2 on 2026-12-02: the preview listed the control plane and the worker as replaced and showed the changed `ssh_authorized_keys`; after the rollout the new key logged in as the image's default user on both new nodes and the old key was refused. RKE2, k0s and kubeadm are covered by tests (new bootstrap templates, control plane and MachineDeployments switch over).
 
 ### FP-8: Helm add-ons via CAAPH
 
