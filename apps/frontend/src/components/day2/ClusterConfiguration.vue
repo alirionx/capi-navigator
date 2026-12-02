@@ -11,6 +11,7 @@ import {
   distributionCatalog,
   FLAVOR_PLUGINS,
   INFRA_PLUGINS,
+  SshPublicKeysSchema,
   upgradeProblem,
   type ClusterSpec,
   type ClusterStatus,
@@ -199,7 +200,8 @@ type Mode =
   | 'rollout'
   | 'upgrade'
   | 'infrastructure'
-  | 'controlPlaneHost';
+  | 'controlPlaneHost'
+  | 'sshKeys';
 const open = ref(false);
 const mode = ref<Mode>('scale');
 const target = ref('');
@@ -222,6 +224,8 @@ interface Day2Form {
   /** FP29-F-16: Cluster API image of the new version (air-gapped kubeadm). */
   upgradeImage: string;
   infra: InfraValues;
+  /** FP7-F-21: one key per line. */
+  sshKeys: string;
 }
 const emptyForm = (): Day2Form => ({
   replicas: 0,
@@ -235,6 +239,7 @@ const emptyForm = (): Day2Form => ({
   version: '',
   upgradeImage: '',
   infra: {},
+  sshKeys: '',
 });
 const form = ref<Day2Form>(emptyForm());
 
@@ -301,6 +306,9 @@ function start(m: Mode, groupId = '', g?: Group): void {
       break;
     case 'controlPlaneHost':
       form.value = emptyForm();
+      break;
+    case 'sshKeys':
+      form.value = { ...emptyForm(), sshKeys: s.sshPublicKeys.join('\n') };
       break;
   }
   if (m === 'machine' || m === 'addPool' || m === 'size') void loadLists();
@@ -386,6 +394,8 @@ const change = computed<SpecChangeInput | null>(() => {
       return { type: 'infrastructure', values: day2Request(infraForm.value!, f.infra) };
     case 'controlPlaneHost':
       return { type: 'controlPlaneHost', enabled: !spec.value?.controlPlaneHost };
+    case 'sshKeys':
+      return { type: 'sshKeys', keys: keyLines(f.sshKeys) };
   }
   return null;
 });
@@ -423,6 +433,11 @@ const valid = computed(() => {
       return f.confirm === target.value;
     case 'rollout':
       return Number(f.maxSurge) + Number(f.maxUnavailable) > 0;
+    case 'sshKeys':
+      return (
+        !sshKeyErrors.value.length &&
+        JSON.stringify(keyLines(f.sshKeys)) !== JSON.stringify(s.sshPublicKeys)
+      );
     case 'infrastructure':
       return (
         JSON.stringify(day2Request(infraForm.value!, f.infra)) !==
@@ -471,6 +486,28 @@ const custSummary = (g: Group) => {
 const shortImage = (id?: string) =>
   id ? (id.length > 20 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id) : t('day2.clusterImage');
 const provider = computed(() => spec.value?.infrastructure.provider);
+
+// ---- FP7-F-21: SSH keys, checked with the schema of the change (hard rule 2) ----
+const keyLines = (text: string) =>
+  text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+const sshKeyErrors = computed(() => {
+  const r = SshPublicKeysSchema.safeParse(keyLines(form.value.sshKeys));
+  return r.success
+    ? []
+    : r.error.issues.map((i) =>
+        typeof i.path[0] === 'number'
+          ? `${t('day2.sshKeyLine', { n: i.path[0] + 1 })}: ${i.message}`
+          : i.message,
+      );
+});
+/** A key shortened for the card: type, end of the key and comment. */
+const shortKey = (key: string) => {
+  const [type, body = '', ...comment] = key.split(' ');
+  return `${type} …${body.slice(-12)}${comment.length ? ` ${comment.join(' ')}` : ''}`;
+};
 /** Machine sizes with the names of the credential's list where known. */
 const sizeItems = (choices: string[]) =>
   choices.map((v) => ({ value: v, title: sizes.value.find((o) => o.value === v)?.label ?? v }));
@@ -643,6 +680,35 @@ const infraNotes = computed(() =>
             {{ o }}
           </div>
           <div v-for="o in drift.objects" :key="o" class="text-body-small">{{ o }}</div>
+        </v-card-text>
+      </v-card>
+
+      <!-- FP7-F-21: SSH keys of the nodes -->
+      <v-card border class="mb-4" data-testid="day2-ssh-keys">
+        <v-card-item
+          :title="t('day2.sshKeys')"
+          :subtitle="t('day2.sshKeysCount', { n: spec.sshPublicKeys.length })"
+        >
+          <template #append>
+            <v-btn
+              v-if="!blueprint"
+              variant="tonal"
+              prepend-icon="mdi-key-variant"
+              data-testid="day2-ssh-keys-change"
+              @click="start('sshKeys')"
+              >{{ t('day2.sshKeysChange') }}</v-btn
+            >
+          </template>
+        </v-card-item>
+        <v-card-text v-if="spec.sshPublicKeys.length">
+          <div
+            v-for="k in spec.sshPublicKeys"
+            :key="k"
+            class="text-body-small font-monospace"
+            :title="k"
+          >
+            {{ shortKey(k) }}
+          </div>
         </v-card-text>
       </v-card>
 
@@ -1033,6 +1099,24 @@ const infraNotes = computed(() =>
             </ul>
           </v-alert>
           <InfraFields v-model="form.infra" :form="infraForm!" :lists="{}" class="mt-2" />
+        </template>
+        <template v-else-if="mode === 'sshKeys'">
+          <v-alert type="warning" variant="tonal" density="compact" class="mb-3">{{
+            t('day2.sshKeysReplace')
+          }}</v-alert>
+          <v-textarea
+            v-model="form.sshKeys"
+            :label="t('day2.sshKeys')"
+            :error-messages="sshKeyErrors"
+            rows="5"
+            auto-grow
+            class="font-monospace"
+            data-testid="day2-ssh-keys-input"
+          >
+            <template #append-inner>
+              <FieldHelp :text="t('day2.sshKeysHint')" />
+            </template>
+          </v-textarea>
         </template>
         <template v-else-if="mode === 'upgrade'">
           <v-select

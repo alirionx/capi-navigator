@@ -222,3 +222,80 @@ describe('ClusterConfiguration: blueprint clusters (FP40-F-10)', () => {
     w.unmount();
   });
 });
+
+describe('ClusterConfiguration: SSH keys (FP7-F-21)', () => {
+  const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyOnly1 ops@example';
+  const NEW = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyOnly2 dev@example';
+  let requests: { url: string; body: unknown }[];
+  beforeEach(() => {
+    requests = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { width: 1024, height: 768 }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        requests.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+        if (url.endsWith('/spec')) return Promise.resolve(json({ ...spec, sshPublicKeys: [KEY] }));
+        if (url.endsWith('/changes/preview')) return Promise.resolve(json(emptyPreview));
+        return Promise.resolve(json([]));
+      }),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows the keys shortened and sends the changed list after checking it', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const w = mount(ClusterConfiguration, {
+      props: { connection: 'home', namespace: 'default', name: 'pve', status },
+      global: { plugins: [pinia, createAppI18n(), createVuetify({ components })] },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const card = w.get('[data-testid="day2-ssh-keys"]');
+    expect(card.text()).toContain('ssh-ed25519 …mpleKeyOnly1 ops@example');
+    await card.get('[data-testid="day2-ssh-keys-change"]').trigger('click');
+    await flushPromises();
+    const area = document.body.querySelector<HTMLTextAreaElement>(
+      '[data-testid="day2-ssh-keys-input"] textarea',
+    )!;
+    const previewButton = () =>
+      document.body.querySelector<HTMLButtonElement>('[data-testid="change-preview"]')!;
+    expect(previewButton().disabled).toBe(true); // unchanged
+    area.value = `${KEY}\nnot a key`;
+    area.dispatchEvent(new Event('input'));
+    await flushPromises();
+    expect(document.body.textContent).toContain('Line 2: An OpenSSH public key');
+    expect(previewButton().disabled).toBe(true);
+    area.value = `  ${NEW}  \n\n${KEY}`;
+    area.dispatchEvent(new Event('input'));
+    await flushPromises();
+    previewButton().click();
+    await flushPromises();
+    expect(requests.filter((r) => r.url.endsWith('/changes/preview')).at(-1)!.body).toEqual({
+      change: { type: 'sshKeys', keys: [NEW, KEY] },
+    });
+    w.unmount();
+  });
+
+  it('offers no change for blueprint clusters (FP34-F-07)', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const w = mount(ClusterConfiguration, {
+      props: { connection: 'home', namespace: 'default', name: 'pve', status, blueprint: 'small' },
+      global: { plugins: [pinia, createAppI18n(), createVuetify({ components })] },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    expect(w.find('[data-testid="day2-ssh-keys"]').exists()).toBe(true);
+    expect(w.find('[data-testid="day2-ssh-keys-change"]').exists()).toBe(false);
+    w.unmount();
+  });
+});

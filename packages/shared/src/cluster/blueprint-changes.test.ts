@@ -79,6 +79,7 @@ describe('changes of blueprint clusters by admins (FP40-F-10)', () => {
       { type: 'scaleControlPlane', replicas: 3 },
       { type: 'labels', labels: { team: 'x' } },
       { type: 'removePool', pool: 'fixed' },
+      { type: 'sshKeys', keys: [] as string[] },
     ] as const) {
       expect(verdict(change), JSON.stringify(change)).toMatchObject({
         allowed: false,

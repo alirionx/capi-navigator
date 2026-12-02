@@ -4,6 +4,7 @@ import {
   BastionSchema,
   ClusterSpecSchema,
   NodeCustomizationSchema,
+  SshPublicKeysSchema,
   UserLabelsSchema,
   WorkerPoolSchema,
   type Bastion,
@@ -256,6 +257,11 @@ export const SpecChangeSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('reapply') }),
   /** FP24-F-01: host the control planes of other clusters, or stop (only without tenants). */
   z.object({ type: z.literal('controlPlaneHost'), enabled: z.boolean() }),
+  /**
+   * FP7-F-21: the nodes' SSH keys. They reach the nodes through the bootstrap configuration, so
+   * all nodes are replaced with new templates (hard rule 5).
+   */
+  z.object({ type: z.literal('sshKeys'), keys: SshPublicKeysSchema }),
 ]);
 export type SpecChange = z.infer<typeof SpecChangeSchema>;
 export type SpecChangeInput = z.input<typeof SpecChangeSchema>;
@@ -348,6 +354,11 @@ export function applySpecChange(spec: ClusterSpec, change: SpecChange, now: Date
     }
     case 'reapply':
       return spec;
+    case 'sshKeys':
+      if (stableStringify(change.keys) === stableStringify(spec.sshPublicKeys)) {
+        throw new SpecChangeError('The SSH keys are unchanged');
+      }
+      return ClusterSpecSchema.parse({ ...spec, sshPublicKeys: change.keys });
     case 'scale':
       return scalePool(spec, change.pool, change.replicas);
     case 'labels':

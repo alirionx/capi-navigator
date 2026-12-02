@@ -597,6 +597,7 @@ Note from the FP-5 live tests: CAPO does not remove load balancers, floating IPs
 - **FP7-F-18** SHOULD let the user set max surge and max unavailable for worker pools.
 - **FP7-F-19** MUST detect changes made outside the app (e.g. with `kubectl`) to app-managed resources, show them as drift, and offer “reapply from spec”.
 - **FP7-F-20** MUST record every change in the audit log.
+- **FP7-F-21** SHOULD change the cluster's SSH public keys (`sshPublicKeys`) as a day-2 change with preview. The keys reach the nodes only through the bootstrap configuration at first boot, so the change creates new bootstrap templates (hard rule 5) and replaces all nodes one after another, the control plane included (a hosted control plane has no nodes). Keys follow the rules of the wizard (OpenSSH format, at most 20). Blueprint clusters refuse it like every change outside the blueprint's parameters (FP34-F-07).
 
 **Acceptance criteria**
 
@@ -609,6 +610,7 @@ Note from the FP-5 live tests: CAPO does not remove load balancers, floating IPs
 - [x] A downgrade or a jump of two minor versions is rejected in the form.
 - [x] A replica change made with `kubectl` shows up as drift.
 - [x] A viewer sees the YAML but no edit forms.
+- [ ] Changing the SSH keys of a cluster shows the replaced nodes in the preview; after the rollout a new key logs in on every node and a removed key no longer does (FP7-F-21).
 
 ### FP-8: Helm add-ons via CAAPH
 

@@ -257,6 +257,14 @@ export const en = {
     resourcesHint: 'All objects of this cluster in the management cluster, as live YAML.',
   },
   day2: {
+    sshKeys: 'SSH keys',
+    sshKeysCount: '{n} key(s) for the default user of the node image',
+    sshKeysChange: 'Change',
+    sshKeyLine: 'Line {n}',
+    sshKeysReplace:
+      'The keys reach the nodes only when they are created: the change creates new bootstrap templates and replaces all nodes one after another, the control plane included.',
+    sshKeysHint:
+      "OpenSSH public keys, one per line, at most 20; empty removes all. Default: the keys of the wizard. Written by cloud-init at first boot into the authorized_keys of the image's default user, through the bootstrap configuration of each node (RKE2Config, K0sWorkerConfig or KubeadmConfig, and the control plane resource).",
     blueprintFixed: 'fixed by the blueprint',
     blueprintSize: 'Machine size',
     blueprintGone:
@@ -329,6 +337,7 @@ export const en = {
       cpScale: 'Scale the control plane',
       scale: 'Scale pool {group}',
       size: 'Machine size of {group}',
+      sshKeys: 'SSH keys of the nodes',
       addPool: 'Add worker pool',
       removePool: 'Remove pool {group}',
       machine: 'Size and image of {group}',

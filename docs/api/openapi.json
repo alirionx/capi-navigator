@@ -10033,12 +10033,7 @@
           },
           "sshPublicKeys": {
             "default": [],
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^(ssh-(rsa|ed25519)|ecdsa-sha2-nistp\\d+) [A-Za-z0-9+/=]+( .*)?$"
-            }
+            "$ref": "#/components/schemas/SshPublicKeys"
           },
           "infrastructure": {
             "$ref": "#/components/schemas/Infrastructure"
@@ -14383,6 +14378,14 @@
         ],
         "additionalProperties": false
       },
+      "SshPublicKeys": {
+        "maxItems": 20,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^(ssh-(rsa|ed25519)|ecdsa-sha2-nistp\\d+) [A-Za-z0-9+/=]+( .*)?$"
+        }
+      },
       "TenantView": {
         "type": "object",
         "properties": {
@@ -15491,12 +15494,7 @@
           },
           "sshPublicKeys": {
             "default": [],
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^(ssh-(rsa|ed25519)|ecdsa-sha2-nistp\\d+) [A-Za-z0-9+/=]+( .*)?$"
-            }
+            "$ref": "#/components/schemas/SshPublicKeys"
           },
           "infrastructure": {
             "$ref": "#/components/schemas/Infrastructure"
@@ -17568,6 +17566,22 @@
             "required": [
               "type",
               "enabled"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "sshKeys"
+              },
+              "keys": {
+                "$ref": "#/components/schemas/SshPublicKeys"
+              }
+            },
+            "required": [
+              "type",
+              "keys"
             ]
           }
         ]

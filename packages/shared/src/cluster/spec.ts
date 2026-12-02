@@ -388,6 +388,19 @@ export const AirGappedSchema = z.object({
 });
 export type AirGapped = z.infer<typeof AirGappedSchema>;
 
+/** SSH public keys of the nodes' default user, set in the wizard and as day-2 change (FP7-F-21). */
+export const SshPublicKeysSchema = z
+  .array(
+    z
+      .string()
+      .trim()
+      .regex(
+        /^(ssh-(rsa|ed25519)|ecdsa-sha2-nistp\d+) [A-Za-z0-9+/=]+( .*)?$/,
+        'An OpenSSH public key',
+      ),
+  )
+  .max(20, 'At most 20 keys');
+
 export const ClusterSpecSchema = z
   .object({
     name: dnsLabel(40, 'Cluster name'),
@@ -455,17 +468,7 @@ export const ClusterSpecSchema = z
         volumeSnapshots: z.boolean().optional(),
       })
       .default({ cloudControllerManager: true, csiDriver: true }),
-    sshPublicKeys: z
-      .array(
-        z
-          .string()
-          .regex(
-            /^(ssh-(rsa|ed25519)|ecdsa-sha2-nistp\d+) [A-Za-z0-9+/=]+( .*)?$/,
-            'An OpenSSH public key',
-          ),
-      )
-      .max(20)
-      .default([]),
+    sshPublicKeys: SshPublicKeysSchema.default([]),
     infrastructure: InfrastructureSchema,
     /**
      * FP24-F-01: the cluster hosts the control planes of other clusters (label HOST_LABEL); it

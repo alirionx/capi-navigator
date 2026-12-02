@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { objectsTouchedBy, scalePool, setBastion, setLabels, SpecChangeError } from './changes.js';
+import {
+  applySpecChange,
+  objectsTouchedBy,
+  scalePool,
+  setBastion,
+  setLabels,
+  SpecChangeError,
+  SpecChangeSchema,
+} from './changes.js';
 import { ClusterSpecSchema, type ClusterSpec } from './spec.js';
 import { transform } from './transform.js';
 
@@ -86,6 +94,63 @@ describe('spec changes (FP6-F-05, FP6-F-07)', () => {
       /Disable the bastion first/,
     );
     expect(() => setBastion(spec, { enabled: true, machineSize: 'x' })).toThrow(/key pair/);
+  });
+});
+
+describe('SSH keys as day-2 change (FP7-F-21)', () => {
+  const KEY =
+    'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKrIHSBdeeZmhqlRZtwBtnOO/ExampleKeyOnly1 ops@example';
+  const OTHER =
+    'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyOnly2Ab0Cd1Ef2Gh3Ij4Kl5Mn6Op dev@example';
+  const now = new Date(0);
+  const kinds = (keys: string[]) => [...keys].map((k) => k.split('/')[0]).sort();
+
+  for (const [flavor, version] of [
+    ['rke2', 'v1.35.9+rke2r1'],
+    ['k0s', 'v1.35.9+k0s.0'],
+    ['kubeadm', 'v1.35.11'],
+  ] as const) {
+    it(`replaces the bootstrap templates and changes the control plane with ${flavor} (hard rule 5)`, () => {
+      const base = ClusterSpecSchema.parse({
+        ...spec,
+        kubernetes: { flavor, version },
+        sshPublicKeys: [KEY],
+      });
+      const next = applySpecChange(base, { type: 'sshKeys', keys: [KEY, OTHER] }, now);
+      expect(next.sshPublicKeys).toEqual([KEY, OTHER]);
+      const before = byKey(base);
+      const after = byKey(next);
+      const added = [...after.keys()].filter((k) => !before.has(k));
+      const removed = [...before.keys()].filter((k) => !after.has(k));
+      const changed = [...after.keys()].filter(
+        (k) => before.has(k) && after.get(k) !== before.get(k),
+      );
+      // New worker bootstrap templates with new names; the old ones are left as they are.
+      expect(kinds(added)).toEqual(kinds(removed));
+      expect(added.length).toBeGreaterThanOrEqual(2);
+      expect(added.every((k) => k.endsWith('ConfigTemplate') || /ConfigTemplate\//.test(k))).toBe(
+        true,
+      );
+      // Control plane and both MachineDeployments switch over; nothing about the infrastructure.
+      expect(changed.some((k) => /ControlPlane\//.test(k))).toBe(true);
+      expect(changed.filter((k) => k.startsWith('MachineDeployment/')).sort()).toEqual([
+        'MachineDeployment/demo-default',
+        'MachineDeployment/demo-gpu',
+      ]);
+      expect(changed.some((k) => k.startsWith('OpenStack'))).toBe(false);
+      expect(JSON.stringify([...after.values()])).toContain('ExampleKeyOnly2');
+    });
+  }
+
+  it('removes all keys, refuses unchanged keys and keys that are no OpenSSH keys', () => {
+    const base = ClusterSpecSchema.parse({ ...spec, sshPublicKeys: [KEY] });
+    expect(applySpecChange(base, { type: 'sshKeys', keys: [] }, now).sshPublicKeys).toEqual([]);
+    expect(() => applySpecChange(base, { type: 'sshKeys', keys: [KEY] }, now)).toThrow(
+      SpecChangeError,
+    );
+    for (const keys of [['not a key'], Array.from({ length: 21 }, () => KEY)]) {
+      expect(SpecChangeSchema.safeParse({ type: 'sshKeys', keys }).success).toBe(false);
+    }
   });
 });
 
