@@ -74,6 +74,16 @@ jobs:
           load: true
           tags: capi-navigator:ci
           build-args: APP_VERSION=${{ github.sha }}
+      # NF-21: known vulnerabilities with a fix are reported in the job summary and as a warning;
+      # they do not fail the build (ADR-0049). Grype runs as a pinned container without the token.
+      - name: Save the image for the scan
+        run: docker save capi-navigator:ci -o image.tar
+      - name: Scan the image (Grype)
+        uses: docker://anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+        with:
+          args: docker-archive:image.tar -o json=grype.json -o table=grype.txt
+      - name: Report the scan (warning, never fails)
+        run: scripts/image-scan-report.sh grype.json grype.txt
       # Files outside dist/ reach the image only through "files" in apps/backend/package.json.
       - name: Image contains the backend assets (Calico manifest, Swagger UI)
         run: |

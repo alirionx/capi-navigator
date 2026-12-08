@@ -139,10 +139,41 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm test:coverage
 - **CAPI Operator on an existing management cluster:** upgrade its Helm chart without
   `--reuse-values`, which keeps the image of the old chart. Check the image of the Deployment.
 
+## Image scan
+
+Grype scans the container image (NF-21, [ADR-0049](adr/0049-container-image-scan.md)): in CI after
+the image build, in the release before the push, and on demand the published image `:latest`
+(Actions → Image scan → Run workflow, findings in the repository's Security tab; the weekly
+schedule is switched off, see the workflow file). The rules are in
+[.grype.yaml](../.grype.yaml): only vulnerabilities with a fix count. CI and the release only
+report: the findings are in the job summary, and high or critical ones add a warning to the run.
+The on-demand scan fails on high or critical ones.
+
+When the scan finds something:
+
+- **Debian package**: the runtime stage runs `apt-get upgrade`, so a new build picks up the fix
+  once Debian has released it. For the published image this means a patch release.
+- **Node.js** itself: update the `FROM` lines and `.nvmrc` (see the table above).
+- **npm package of the app**: as for `pnpm audit` (step 3).
+- **Not affected or no update possible yet**: an `ignore` rule in `.grype.yaml` with a `reason`
+  and when to look again; mention it in the release notes.
+
+The same scan locally (needs Docker):
+
+```sh
+docker build -t capi-navigator:scan . && docker save capi-navigator:scan -o /tmp/image.tar
+docker run --rm -v "$PWD/.grype.yaml:/.grype.yaml:ro" -v /tmp/image.tar:/image.tar:ro \
+  anchore/grype:v0.122.1 -c /.grype.yaml docker-archive:/image.tar
+```
+
+The Grype image is pinned by digest in the three workflows; `pnpm versions:report` lists newer
+versions (Docker image in `uses: docker://`). Update all three together.
+
 ## Checklist
 
 - [ ] Report run, updates chosen (minimum release age respected)
 - [ ] `pnpm audit --prod` without findings of severity high or critical
+- [ ] Image scan without warning in the CI run of the release commit, or the findings named in the release notes (NF-21)
 - [ ] Release notes and upgrade guides read for minor and major updates
 - [ ] `versions.yaml` changed and `pnpm versions:generate` run (or `pnpm up` for npm)
 - [ ] Couplings checked; `verifiedWithProvider` and `verified` updated

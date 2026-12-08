@@ -1503,6 +1503,7 @@ These requirements apply to all feature packs and are checked in every pack.
 - **NF-03** SHOULD ship an example of a minimal ClusterRole the app needs on the management cluster.
 - **NF-04** MUST provide CSRF protection, a content security policy and rate limiting on login endpoints.
 - **NF-05** MUST keep dependencies updated via Dependabot or Renovate.
+- **NF-21** SHOULD scan the container image for known vulnerabilities in CI, before every release and on demand for the published image (a weekly schedule MAY be switched on); high or critical vulnerabilities with a fix are reported as a warning in the run, without failing the build or the release (ADR-0049).
 
 ### Usability
 

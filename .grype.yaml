@@ -1,0 +1,13 @@
+# Image scan with Grype (NF-21, ADR-0049): CI, the release and the on-demand scan of the published
+# image read this file. Only vulnerabilities with a fix count; most findings of the Debian base
+# image have none and nothing can be done about them. CI and the release only report findings
+# (scripts/image-scan-report.sh); the on-demand scan fails on high ones (--fail-on high).
+only-fixed: true
+check-for-app-update: false
+
+# Accepted findings: every rule needs a reason and should name when to look again.
+#   - vulnerability: CVE-2026-12345
+#     package:
+#       name: example
+#     reason: 'Not reachable: ... Review with the next base image update.'
+ignore: []

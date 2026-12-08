@@ -1,0 +1,37 @@
+# NF-21: scan of the published image (:latest, the newest release). Vulnerabilities become known
+# after a release; their findings appear in the repository's Security tab (code scanning). Same
+# rules as CI and the release (.grype.yaml), but started by hand, so a high or critical finding
+# with a fix fails the run.
+#
+# Runs only on demand (Actions → Image scan → Run workflow): the weekly schedule is switched off
+# while the repository is maintained only occasionally (ADR-0049). To switch it on again, add
+#   schedule:
+#     - cron: '17 5 * * 1'
+# under "on:"; a failed scheduled run then notifies the maintainer by mail.
+name: Image scan
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      # Grype runs as a pinned container without access to the token (ADR-0049).
+      - name: Scan the published image (Grype)
+        uses: docker://anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+        with:
+          args: registry:ghcr.io/${{ github.repository }}:latest --fail-on high -o table -o sarif=grype.sarif
+      - name: Findings to the Security tab
+        if: ${{ !cancelled() && hashFiles('grype.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: grype.sarif
+          category: container-image

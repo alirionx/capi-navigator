@@ -8,3 +8,8 @@
 .env.*
 test-results
 playwright-report
+# Image scan (NF-21): the saved image and the scan reports
+image.tar
+grype.sarif
+grype.json
+grype.txt

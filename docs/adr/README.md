@@ -52,3 +52,4 @@ One short ADR per decision that deviates from or refines `docs/requirements.md`.
 | [0046](0046-scheduled-backups-to-s3.md)                            | Scheduled backups to S3                                                          | accepted |
 | [0047](0047-management-cluster-backup-restored-with-clusterctl.md) | Backup of the management clusters, restored with `clusterctl move`               | accepted |
 | [0048](0048-blueprints-in-the-web-ui.md)                           | Blueprints in the web UI: saving from the wizard, ordering with `clusters.order` | accepted |
+| [0049](0049-container-image-scan.md)                               | Container image scan with Grype                                                  | accepted |

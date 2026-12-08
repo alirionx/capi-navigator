@@ -69,6 +69,27 @@ jobs:
           labels: |
             org.opencontainers.image.title=capi-navigator
             org.opencontainers.image.description=A lean web UI for Cluster API
+      # NF-21: build and scan first, then push; findings are reported, they do not stop the
+      # release (ADR-0049). The runtime stage is always built fresh, so the cache never holds back
+      # Debian security updates; the push below reuses the scanned layers from the same builder.
+      - name: Build for the scan
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          platforms: linux/amd64
+          tags: capi-navigator:scan
+          build-args: APP_VERSION=${{ needs.version.outputs.version }}
+          cache-from: type=gha
+          no-cache-filters: runtime
+      - name: Save the image for the scan
+        run: docker save capi-navigator:scan -o image.tar
+      - name: Scan the image (Grype)
+        uses: docker://anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+        with:
+          args: docker-archive:image.tar -o json=grype.json -o table=grype.txt
+      - name: Report the scan (warning, never fails)
+        run: scripts/image-scan-report.sh grype.json grype.txt
       - uses: docker/build-push-action@v7
         with:
           context: .
