@@ -27,6 +27,13 @@ RUN pnpm --filter @capi-navigator/shared build \
  && cp LICENSE NOTICE /out/
 
 FROM node:26-bookworm-slim AS runtime
+# Image scan (Grype): the official Node.js image lags behind Debian's security updates, so pull
+# them in. npm is only needed in the build stage; the backend starts no processes, and npm's own
+# dependencies (tar, glob, minimatch) are the image's main source of known vulnerabilities.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 # Set by the release workflow from the tag; local builds are development versions.
 ARG APP_VERSION=0.0.0-dev
 # NODE_USE_ENV_PROXY: outbound requests honour HTTPS_PROXY, HTTP_PROXY and NO_PROXY when they are
