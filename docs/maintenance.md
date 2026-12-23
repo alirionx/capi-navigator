@@ -163,7 +163,7 @@ The same scan locally (needs Docker):
 ```sh
 docker build -t capi-navigator:scan . && docker save capi-navigator:scan -o /tmp/image.tar
 docker run --rm -v "$PWD/.grype.yaml:/.grype.yaml:ro" -v /tmp/image.tar:/image.tar:ro \
-  anchore/grype:v0.122.1 -c /.grype.yaml docker-archive:/image.tar
+  anchore/grype:v0.124.0 -c /.grype.yaml docker-archive:/image.tar
 ```
 
 The Grype image is pinned by digest in the three workflows; `pnpm versions:report` lists newer
