@@ -15,7 +15,7 @@ const base = {
   name: 'example',
   namespace: 'team-a',
   labels: { addons: 'base' },
-  kubernetes: { flavor: 'rke2', version: 'v1.36.6+rke2r2' },
+  kubernetes: { flavor: 'rke2', version: 'v1.36.8+rke2r1' },
   topology: {
     mode: 'standard',
     controlPlane: { replicas: 1, machineSize: 'a2-ram4-disk20' },

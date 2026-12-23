@@ -285,8 +285,8 @@ spec:
           K8S_VERSION="1.35.9"
           PKGS="https://pkgs.k8s.io/core:/stable:/v1.35"
           DOWNLOADS="https://github.com"
-          CONTAINERD_VERSION="2.4.2"
-          RUNC_VERSION="1.6.0"
+          CONTAINERD_VERSION="2.4.3"
+          RUNC_VERSION="1.6.1"
           case "$(uname -m)" in x86_64) ARCH=amd64 ;; aarch64) ARCH=arm64 ;; *) echo "unsupported architecture" >&2; exit 1 ;; esac
 
           # Cluster API image (ADR-0032): kubeadm of exactly this version, kubelet, containerd and the node

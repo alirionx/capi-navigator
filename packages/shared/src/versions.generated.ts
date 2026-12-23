@@ -5,31 +5,31 @@ export const VERSIONS: VersionsFile = {
   "schemaVersion": 1,
   "providers": {
     "cluster-api": {
-      "version": "v1.14.4",
+      "version": "v1.15.1",
       "source": {
         "datasource": "github-releases",
         "package": "kubernetes-sigs/cluster-api"
       },
-      "verified": "2026-11-08",
-      "note": "CAPI contract v1beta2. v1.14.4 has bug fixes and Go updates only; the CRDs and manifests of core, kubeadm bootstrap and control plane are unchanged from v1.14.3 apart from the images. Verified live on 2026-11-08: upgrade on kind, kubeadm v1.36.6 on Proxmox VE, RKE2 on GCP."
+      "verified": "2026-12-23",
+      "note": "CAPI contract v1beta2; v1.15 still serves the v1beta1 contract (CAPA v2.13, CAPG v1.13) and announces its removal for v1.16. Management clusters need Kubernetes v1.34 to v1.38, workload clusters v1.32 to v1.38. Breaking changes of v1.15 (removed MachineDeployment revision-history annotation, removed volume-detach feature gate, CAPD) do not touch the app. clusterctl of v1.15.1 still pins cert-manager v1.21.3. Taken for 0.24.2 without Kubernetes v1.38."
     },
     "rke2": {
-      "version": "v0.27.3",
+      "version": "v0.27.4",
       "source": {
         "datasource": "github-releases",
         "package": "rancher/cluster-api-provider-rke2"
       },
-      "verified": "2026-11-25",
-      "note": "v0.27.3 lets joining nodes take the control plane addresses in turn (registrationMethod internal-first, which the app uses) and updates dependencies (security); CRDs and objects unchanged from v0.27.2. Taken one day after its release at the user's request; verified live on 2026-11-25 (Proxmox VE, one control plane node and one worker; not with several control plane nodes). `airGappedChecksum` is still broken (issue #1128), the app does not set it (ADR-0030)."
+      "verified": "2026-12-23",
+      "note": "v0.27.4 (2026-12-04) adds in-place updates in air-gapped clusters, which the app does not use. v0.27.3 lets joining nodes take the control plane addresses in turn (registrationMethod internal-first, which the app uses) and updates dependencies (security); CRDs and objects unchanged from v0.27.2. Taken one day after its release at the user's request; verified live on 2026-11-25 (Proxmox VE, one control plane node and one worker; not with several control plane nodes). `airGappedChecksum` is still broken (issue #1128), the app does not set it (ADR-0030)."
     },
     "k0smotron": {
-      "version": "v2.3.1",
+      "version": "v2.3.4",
       "source": {
         "datasource": "github-releases",
         "package": "k0sproject/k0smotron"
       },
-      "verified": "2026-10-31",
-      "note": "v2.3.1 contains #1705: the scale down waits until deleted control plane machines are gone, so three and five nodes are replaced one at a time (ADR-0013, update 2026-10-31). The control plane's `version` is now required (the app always sets it); the webhook now always copies the deprecated `infrastructureRef` into the nested one (the app writes both, equal). Taken one day before the minimum release age for 0.14.0. The deprecated `version` of the worker config is still honoured."
+      "verified": "2026-12-23",
+      "note": "v2.3.2 to v2.3.4 (2026-12-02 to 2026-12-16): bootstrap tokens are revoked once a machine has joined, control plane health is reported, two scaling stalls and the CRD conversion of the templates are fixed, etcd 3.7.4, worker in-place upgrades wait for the control plane. v2.3.1 contains #1705: the scale down waits until deleted control plane machines are gone, so three and five nodes are replaced one at a time (ADR-0013, update 2026-10-31). The control plane's `version` is now required (the app always sets it); the webhook now always copies the deprecated `infrastructureRef` into the nested one (the app writes both, equal). Taken one day before the minimum release age for 0.14.0. The deprecated `version` of the worker config is still honoured."
     },
     "openstack": {
       "version": "v0.15.2",
@@ -88,13 +88,13 @@ export const VERSIONS: VersionsFile = {
   },
   "prerequisites": {
     "cert-manager": {
-      "version": "v1.21.3",
+      "version": "v1.21.4",
       "source": {
         "datasource": "github-releases",
         "package": "cert-manager/cert-manager"
       },
-      "verified": "2026-10-28",
-      "note": "Install command uses the Helm chart oci://quay.io/jetstack/charts/cert-manager with this version."
+      "verified": "2026-12-23",
+      "note": "Install command uses the Helm chart oci://quay.io/jetstack/charts/cert-manager with this version. v1.21.4: Go and dependency security updates, safe rollback from v1.22; v1.22 (ECDSA P-384 default, stricter checks) is left out while clusterctl still pins v1.21."
     },
     "capi-operator": {
       "version": "v0.30.1",
@@ -124,30 +124,22 @@ export const VERSIONS: VersionsFile = {
         "datasource": "github-releases",
         "package": "rancher/rke2"
       },
-      "verified": "2026-11-08",
-      "note": "Latest patch per minor from the rancher/rke2 releases. The RKE2 provider runs its e2e tests with Kubernetes v1.35; v1.36 was verified live in FP-29 (upgrade from v1.35, 2026-10-28). Patches v1.34.13, v1.35.10, v1.36.6 and v1.37.2 (containerd 2.2.9 or 2.3.6, chart updates) taken on 2026-11-08, three days after their release, at the user's request. v1.36.6+rke2r2 (2026-11-20, public) brings Traefik v3.7.19, etcd and ingress-nginx image updates. v1.33.13+rke2r3 is a Prime-only release without assets on GitHub (no install, no image lists); v1.33 stays on v1.33.13+rke2r2, the last community release of that minor.",
+      "verified": "2026-12-23",
+      "note": "Latest patch per minor from the rancher/rke2 releases. The RKE2 provider runs its e2e tests with Kubernetes v1.35; v1.36 was verified live in FP-29 (upgrade from v1.35, 2026-10-28). Patches v1.34.13, v1.35.10, v1.36.6 and v1.37.2 (containerd 2.2.9 or 2.3.6, chart updates) taken on 2026-11-08, three days after their release, at the user's request. v1.36.6+rke2r2 (2026-11-20, public) brings Traefik v3.7.19, etcd and ingress-nginx image updates. On 2026-12-23 (0.24.2) v1.35.12, v1.36.8 and v1.37.4 (2026-12-17) were taken; they fix CVE-2026-126533 and CVE-2026-124275; v1.33 and v1.34 are out of upstream support without these fixes and were removed from the catalog.",
       "versions": [
         {
-          "version": "v1.37.2+rke2r1",
-          "verifiedWithProvider": "v0.27.3",
+          "version": "v1.37.4+rke2r1",
+          "verifiedWithProvider": "v0.27.4",
           "untested": true
         },
         {
-          "version": "v1.36.6+rke2r2",
-          "verifiedWithProvider": "v0.27.3",
+          "version": "v1.36.8+rke2r1",
+          "verifiedWithProvider": "v0.27.4",
           "default": true
         },
         {
-          "version": "v1.35.10+rke2r1",
-          "verifiedWithProvider": "v0.27.3"
-        },
-        {
-          "version": "v1.34.13+rke2r1",
-          "verifiedWithProvider": "v0.27.3"
-        },
-        {
-          "version": "v1.33.13+rke2r2",
-          "verifiedWithProvider": "v0.27.3"
+          "version": "v1.35.12+rke2r1",
+          "verifiedWithProvider": "v0.27.4"
         }
       ]
     },
@@ -157,28 +149,20 @@ export const VERSIONS: VersionsFile = {
         "package": "k0sproject/k0s"
       },
       "verified": "2026-11-08",
-      "note": "Latest patch per minor from the k0sproject/k0s releases. k0smotron runs its e2e tests with v1.31 only; v1.34 and v1.35 were verified live in FP-9, v1.36 in FP-29 (v1.36.4, upgrade from v1.35.8, 2026-10-28). The patches of 2026-10-27 (v1.34.12, v1.35.9, v1.36.5) were taken one day after their release, before the minimum release age, at the user's request for 0.12.0. v1.37.1: a one-node cluster on Proxmox VE upgraded live from v1.36.5 (2026-10-28). k0smotron v2.3.1 (2026-10-31): three control plane nodes upgraded live from v1.35.9 to v1.36.5 on OpenStack (ADR-0013); the patch release changes nothing for the other versions. 2026-11-08: patches v1.34.13, v1.35.10, v1.36.6 and v1.37.2 (Kubernetes patches, containerd 2.3.6 for v1.36 and v1.37), five days after their release; the hosted k0s images exist. v1.37.2+k0s.1 (2026-11-06, Helm extension, kine and Traefik fixes) two days after its release, at the user's request.",
+      "note": "Latest patch per minor from the k0sproject/k0s releases. k0smotron runs its e2e tests with v1.31 only; v1.34 and v1.35 were verified live in FP-9, v1.36 in FP-29 (v1.36.4, upgrade from v1.35.8, 2026-10-28). The patches of 2026-10-27 (v1.34.12, v1.35.9, v1.36.5) were taken one day after their release, before the minimum release age, at the user's request for 0.12.0. v1.37.1: a one-node cluster on Proxmox VE upgraded live from v1.36.5 (2026-10-28). k0smotron v2.3.1 (2026-10-31): three control plane nodes upgraded live from v1.35.9 to v1.36.5 on OpenStack (ADR-0013); the patch release changes nothing for the other versions. 2026-11-08: patches v1.34.13, v1.35.10, v1.36.6 and v1.37.2 (Kubernetes patches, containerd 2.3.6 for v1.36 and v1.37), five days after their release; the hosted k0s images exist. v1.37.2+k0s.1 (2026-11-06, Helm extension, kine and Traefik fixes) two days after its release, at the user's request. 2026-12-23 for 0.24.2: v1.35.12, v1.36.8 and v1.37.4 (2026-12-11) fix CVE-2026-126533 and CVE-2026-124275; the hosted k0s images exist. v1.33 and v1.34 are out of upstream support without these fixes and were removed from the catalog.",
       "versions": [
         {
-          "version": "v1.37.2+k0s.1",
-          "verifiedWithProvider": "v2.3.1"
+          "version": "v1.37.4+k0s.0",
+          "verifiedWithProvider": "v2.3.4"
         },
         {
-          "version": "v1.36.6+k0s.0",
-          "verifiedWithProvider": "v2.3.1",
+          "version": "v1.36.8+k0s.0",
+          "verifiedWithProvider": "v2.3.4",
           "default": true
         },
         {
-          "version": "v1.35.10+k0s.1",
-          "verifiedWithProvider": "v2.3.1"
-        },
-        {
-          "version": "v1.34.13+k0s.0",
-          "verifiedWithProvider": "v2.3.1"
-        },
-        {
-          "version": "v1.33.13+k0s.1",
-          "verifiedWithProvider": "v2.3.1"
+          "version": "v1.35.12+k0s.0",
+          "verifiedWithProvider": "v2.3.4"
         }
       ]
     },
@@ -187,29 +171,21 @@ export const VERSIONS: VersionsFile = {
         "datasource": "github-releases",
         "package": "kubernetes/kubernetes"
       },
-      "verified": "2026-11-29",
-      "note": "Checked against dl.k8s.io/release/stable-1.XX.txt and the pkgs.k8s.io deb and rpm repositories (FP10-F-02); Cluster API v1.14 supports v1.33 to v1.37 for kubeadm. The Cluster API images of capi-navigator-images and osism carry the same patch versions (ADR-0032); for v1.37.3, v1.36.7 and v1.35.11 (2026-11-25, taken 2026-11-29) they are built after the release, so air-gapped clusters on Cluster API images need the new image first.",
+      "verified": "2026-12-23",
+      "note": "Checked against dl.k8s.io/release/stable-1.XX.txt and the pkgs.k8s.io deb and rpm repositories (FP10-F-02); Cluster API v1.15 supports v1.32 to v1.38 for workload clusters (v1.38 is not offered yet). The Cluster API images of capi-navigator-images and osism carry the same patch versions (ADR-0032); for v1.37.4, v1.36.8 and v1.35.12 (2026-12-09, taken 2026-12-23, fixes of CVE-2026-126533 and CVE-2026-124275) they are built after the release, so air-gapped clusters on Cluster API images need the new image first. v1.33 and v1.34 are out of upstream support without these fixes and were removed.",
       "versions": [
         {
-          "version": "v1.37.3",
-          "verifiedWithProvider": "v1.14.4"
+          "version": "v1.37.4",
+          "verifiedWithProvider": "v1.15.1"
         },
         {
-          "version": "v1.36.7",
-          "verifiedWithProvider": "v1.14.4",
+          "version": "v1.36.8",
+          "verifiedWithProvider": "v1.15.1",
           "default": true
         },
         {
-          "version": "v1.35.11",
-          "verifiedWithProvider": "v1.14.4"
-        },
-        {
-          "version": "v1.34.13",
-          "verifiedWithProvider": "v1.14.4"
-        },
-        {
-          "version": "v1.33.13",
-          "verifiedWithProvider": "v1.14.4"
+          "version": "v1.35.12",
+          "verifiedWithProvider": "v1.15.1"
         }
       ]
     }
@@ -244,14 +220,14 @@ export const VERSIONS: VersionsFile = {
       "verified": "2026-10-17"
     },
     "aws-csi": {
-      "version": "2.68.1",
+      "version": "2.70.0",
       "source": {
         "datasource": "helm",
         "package": "aws-ebs-csi-driver",
         "registry": "https://kubernetes-sigs.github.io/aws-ebs-csi-driver"
       },
-      "verified": "2026-11-25",
-      "note": "2.68 adds a ValidatingAdmissionPolicy that limits the service account of the node pods; otherwise only image updates. Verified live on 2026-11-25 (RKE2 v1.36.6+rke2r2, volume bound)."
+      "verified": "2026-12-23",
+      "note": "2.68 adds a ValidatingAdmissionPolicy that limits the service account of the node pods; otherwise only image updates. Verified live on 2026-11-25 (RKE2 v1.36.6+rke2r2, volume bound). 2.70.0: driver v1.70.0 and sidecar images, capabilities dropped in the node plugin, Windows settings; with the snapshot sidecar enabled (as the preset does) the RBAC is unchanged."
     },
     "proxmox-ccm": {
       "version": "0.2.32",
@@ -305,22 +281,22 @@ export const VERSIONS: VersionsFile = {
   },
   "kubeadmRuntime": {
     "containerd": {
-      "version": "2.4.2",
+      "version": "2.4.3",
       "source": {
         "datasource": "github-releases",
         "package": "containerd/containerd"
       },
-      "verified": "2026-10-20",
+      "verified": "2026-12-23",
       "note": "containerd's compatibility table lists 2.4 for Kubernetes 1.37 and 2.3 for 1.36+; the older catalog minors run on it through CRI v1 as well. Its own runc pin is 1.5.2; ours is newer (CVE fixes)."
     },
     "runc": {
-      "version": "1.6.0",
+      "version": "1.6.1",
       "source": {
         "datasource": "github-releases",
         "package": "opencontainers/runc"
       },
-      "verified": "2026-12-01",
-      "note": "1.6.0 fixes CVE-2026-135844 (unbounded reads of /etc/passwd in runc init; no 1.5.z fix) and contains the fix for CVE-2026-119101 of 1.5.3; release notes list no breaking changes."
+      "verified": "2026-12-23",
+      "note": "1.6.1 fixes CVE-2026-151720 (high, tmpcopyup mounts) and updates libseccomp and libpathrs in the static binaries; 1.6.0 fixed CVE-2026-135844. Release notes list no breaking changes."
     }
   },
   "cni": {
@@ -355,20 +331,20 @@ export const VERSIONS: VersionsFile = {
         "package": "kubernetes-sigs/gcp-compute-persistent-disk-csi-driver"
       },
       "verified": "2026-11-25",
-      "note": "The overlay renders identically from v1.27.5 to v1.29.1: upstream's stable-master still pins the driver image v1.26.0 and the sidecars. The app pins the driver image to this version (gcp-addons.ts). v1.29.1 verified live on 2026-11-25 (RKE2 v1.36.6+rke2r2, volume bound).",
+      "note": "The overlay renders identically from v1.27.5 to v1.29.1: upstream's stable-master still pins the driver image v1.26.0 and the sidecars. The app pins the driver image to this version (gcp-addons.ts). v1.29.1 verified live on 2026-11-25 (RKE2 v1.36.6+rke2r2, volume bound). v1.30.0 (2026-12-17) is left out: on 2026-12-23 registry.k8s.io had no driver image v1.30.0.",
       "manifest": "gcp-pd-csi-noauth-v1.29.1.yaml",
       "sha256": "72d2f057d3d69bad407cea926e2de62d9ca4e19aef9a0c383e3d6c48500e9b22"
     }
   },
   "images": {
     "node-shell": {
-      "version": "3.24",
+      "version": "3.25",
       "source": {
         "datasource": "docker",
         "package": "alpine",
         "registry": "docker.io"
       },
-      "verified": "2026-10-20"
+      "verified": "2026-12-23"
     },
     "kube-vip": {
       "version": "v1.3.1",
