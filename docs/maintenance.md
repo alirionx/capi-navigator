@@ -56,8 +56,8 @@ Couplings to keep in mind (the tests check most of them):
 - **npm caps** in [renovate.json](../renovate.json): Vuetify `<4`; `typescript` is an alias of
   `@typescript/typescript6` (`<7`) for typescript-eslint and vue-tsc, `tsc` comes from
   `@typescript/native` = TypeScript 7 (ADR-0001).
-  `vue-tsc` stays on 3.3.13: 3.3.14 reports wrong types (vuejs/language-tools#6352); `dompurify` is
-  overridden in `pnpm-workspace.yaml` until monaco-editor 0.58.
+  `dompurify` is overridden to 3.5.0 in `pnpm-workspace.yaml` until a monaco-editor release brings
+  it itself (monaco-editor 0.58.0 pins 3.4.17, which has known vulnerabilities).
   `@types/node` follows the Node.js major in `.nvmrc`, not the newest release.
 
 ## 3. Change
