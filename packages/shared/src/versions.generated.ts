@@ -23,13 +23,13 @@ export const VERSIONS: VersionsFile = {
       "note": "v0.27.4 (2026-12-04) adds in-place updates in air-gapped clusters, which the app does not use. v0.27.3 lets joining nodes take the control plane addresses in turn (registrationMethod internal-first, which the app uses) and updates dependencies (security); CRDs and objects unchanged from v0.27.2. Taken one day after its release at the user's request; verified live on 2026-11-25 (Proxmox VE, one control plane node and one worker; not with several control plane nodes). `airGappedChecksum` is still broken (issue #1128), the app does not set it (ADR-0030)."
     },
     "k0smotron": {
-      "version": "v2.3.4",
+      "version": "v2.3.5",
       "source": {
         "datasource": "github-releases",
         "package": "k0sproject/k0smotron"
       },
-      "verified": "2026-12-23",
-      "note": "v2.3.2 to v2.3.4 (2026-12-02 to 2026-12-16): bootstrap tokens are revoked once a machine has joined, control plane health is reported, two scaling stalls and the CRD conversion of the templates are fixed, etcd 3.7.4, worker in-place upgrades wait for the control plane. v2.3.1 contains #1705: the scale down waits until deleted control plane machines are gone, so three and five nodes are replaced one at a time (ADR-0013, update 2026-10-31). The control plane's `version` is now required (the app always sets it); the webhook now always copies the deprecated `infrastructureRef` into the nested one (the app writes both, equal). Taken one day before the minimum release age for 0.14.0. The deprecated `version` of the worker config is still honoured."
+      "verified": "2026-12-26",
+      "note": "v2.3.5 (2026-12-21): etcd extraArgs of the control plane are kept, and changes of k0s settings that are not reconciled dynamically now replace the control plane machines. v2.3.2 to v2.3.4 (2026-12-02 to 2026-12-16): bootstrap tokens are revoked once a machine has joined, control plane health is reported, two scaling stalls and the CRD conversion of the templates are fixed, etcd 3.7.4, worker in-place upgrades wait for the control plane. v2.3.1 contains #1705: the scale down waits until deleted control plane machines are gone, so three and five nodes are replaced one at a time (ADR-0013, update 2026-10-31). The control plane's `version` is now required (the app always sets it); the webhook now always copies the deprecated `infrastructureRef` into the nested one (the app writes both, equal). Taken one day before the minimum release age for 0.14.0. The deprecated `version` of the worker config is still honoured."
     },
     "openstack": {
       "version": "v0.15.2",
@@ -153,16 +153,16 @@ export const VERSIONS: VersionsFile = {
       "versions": [
         {
           "version": "v1.37.4+k0s.0",
-          "verifiedWithProvider": "v2.3.4"
+          "verifiedWithProvider": "v2.3.5"
         },
         {
           "version": "v1.36.8+k0s.0",
-          "verifiedWithProvider": "v2.3.4",
+          "verifiedWithProvider": "v2.3.5",
           "default": true
         },
         {
           "version": "v1.35.12+k0s.0",
-          "verifiedWithProvider": "v2.3.4"
+          "verifiedWithProvider": "v2.3.5"
         }
       ]
     },
@@ -281,13 +281,13 @@ export const VERSIONS: VersionsFile = {
   },
   "kubeadmRuntime": {
     "containerd": {
-      "version": "2.4.3",
+      "version": "2.4.4",
       "source": {
         "datasource": "github-releases",
         "package": "containerd/containerd"
       },
-      "verified": "2026-12-23",
-      "note": "containerd's compatibility table lists 2.4 for Kubernetes 1.37 and 2.3 for 1.36+; the older catalog minors run on it through CRI v1 as well. Its own runc pin is 1.5.2; ours is newer (CVE fixes)."
+      "verified": "2026-12-26",
+      "note": "2.4.4 fixes CVE-2026-53490, CVE-2026-156993 and CVE-2026-156994. containerd's compatibility table lists 2.4 for Kubernetes 1.37 and 2.3 for 1.36+; the older catalog minors run on it through CRI v1 as well. Its own runc pin is 1.5.2; ours is newer (CVE fixes)."
     },
     "runc": {
       "version": "1.6.1",

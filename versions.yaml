@@ -47,12 +47,14 @@ providers:
       is still broken (issue #1128), the app does not set it (ADR-0030).
   k0smotron:
     # One release for the k0smotron bootstrap and control plane providers.
-    version: v2.3.4
+    version: v2.3.5
     source:
       datasource: github-releases
       package: k0sproject/k0smotron
-    verified: 2026-12-23
+    verified: 2026-12-26
     note: >-
+      v2.3.5 (2026-12-21): etcd extraArgs of the control plane are kept, and changes of k0s settings
+      that are not reconciled dynamically now replace the control plane machines.
       v2.3.2 to v2.3.4 (2026-12-02 to 2026-12-16): bootstrap tokens are revoked once a machine has
       joined, control plane health is reported, two scaling stalls and the CRD conversion of the
       templates are fixed, etcd 3.7.4, worker in-place upgrades wait for the control plane.
@@ -193,9 +195,9 @@ kubernetes:
       CVE-2026-126533 and CVE-2026-124275; the hosted k0s images exist. v1.33 and v1.34 are out of
       upstream support without these fixes and were removed from the catalog.
     versions:
-      - { version: v1.37.4+k0s.0, verifiedWithProvider: v2.3.4 }
-      - { version: v1.36.8+k0s.0, verifiedWithProvider: v2.3.4, default: true }
-      - { version: v1.35.12+k0s.0, verifiedWithProvider: v2.3.4 }
+      - { version: v1.37.4+k0s.0, verifiedWithProvider: v2.3.5 }
+      - { version: v1.36.8+k0s.0, verifiedWithProvider: v2.3.5, default: true }
+      - { version: v1.35.12+k0s.0, verifiedWithProvider: v2.3.5 }
   kubeadm:
     source:
       datasource: github-releases
@@ -299,12 +301,13 @@ addonPresets:
 kubeadmRuntime:
   containerd:
     # Release binary; the checksum is downloaded and verified on the node at first boot.
-    version: 2.4.3
+    version: 2.4.4
     source:
       datasource: github-releases
       package: containerd/containerd
-    verified: 2026-12-23
+    verified: 2026-12-26
     note: >-
+      2.4.4 fixes CVE-2026-53490, CVE-2026-156993 and CVE-2026-156994.
       containerd's compatibility table lists 2.4 for Kubernetes 1.37 and 2.3 for 1.36+; the older
       catalog minors run on it through CRI v1 as well. Its own runc pin is 1.5.2; ours is newer (CVE fixes).
   runc:

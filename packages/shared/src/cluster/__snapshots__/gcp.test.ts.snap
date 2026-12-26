@@ -436,7 +436,7 @@ spec:
           K8S_VERSION="1.35.9"
           PKGS="https://pkgs.k8s.io/core:/stable:/v1.35"
           DOWNLOADS="https://github.com"
-          CONTAINERD_VERSION="2.4.3"
+          CONTAINERD_VERSION="2.4.4"
           RUNC_VERSION="1.6.1"
           case "$(uname -m)" in x86_64) ARCH=amd64 ;; aarch64) ARCH=arm64 ;; *) echo "unsupported architecture" >&2; exit 1 ;; esac
 
@@ -679,7 +679,7 @@ spec:
           K8S_VERSION="1.35.9"
           PKGS="https://pkgs.k8s.io/core:/stable:/v1.35"
           DOWNLOADS="https://github.com"
-          CONTAINERD_VERSION="2.4.3"
+          CONTAINERD_VERSION="2.4.4"
           RUNC_VERSION="1.6.1"
           case "$(uname -m)" in x86_64) ARCH=amd64 ;; aarch64) ARCH=arm64 ;; *) echo "unsupported architecture" >&2; exit 1 ;; esac
 
@@ -829,7 +829,7 @@ spec:
 apiVersion: bootstrap.cluster.x-k8s.io/v1beta2
 kind: KubeadmConfigTemplate
 metadata:
-  name: demo-gcp-kubeadm-default-b7ba3609
+  name: demo-gcp-kubeadm-default-5602f142
   namespace: team-a
   labels:
     capi-navigator.io/managed-by: capi-navigator
@@ -848,7 +848,7 @@ spec:
             K8S_VERSION="1.35.9"
             PKGS="https://pkgs.k8s.io/core:/stable:/v1.35"
             DOWNLOADS="https://github.com"
-            CONTAINERD_VERSION="2.4.3"
+            CONTAINERD_VERSION="2.4.4"
             RUNC_VERSION="1.6.1"
             case "$(uname -m)" in x86_64) ARCH=amd64 ;; aarch64) ARCH=arm64 ;; *) echo "unsupported architecture" >&2; exit 1 ;; esac
 
@@ -1003,7 +1003,7 @@ spec:
         configRef:
           apiGroup: bootstrap.cluster.x-k8s.io
           kind: KubeadmConfigTemplate
-          name: demo-gcp-kubeadm-default-b7ba3609
+          name: demo-gcp-kubeadm-default-5602f142
       infrastructureRef:
         apiGroup: infrastructure.cluster.x-k8s.io
         kind: GCPMachineTemplate
